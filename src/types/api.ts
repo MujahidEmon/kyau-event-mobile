@@ -1,0 +1,181 @@
+export interface PaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  unread?: number;
+}
+
+export interface ApiEnvelope<T> {
+  success: boolean;
+  message: string;
+  data: T;
+  meta: PaginationMeta | null;
+}
+
+export interface ApiErrorItem {
+  field?: string;
+  code?: string;
+  message: string;
+}
+
+export interface DepartmentRef {
+  id: string;
+  name: string;
+  code: string;
+}
+
+export interface RoleRef {
+  name: string;
+  scopeType?: string;
+  departmentId?: string | null;
+}
+
+export interface UserProfile {
+  id: string;
+  fullName: string;
+  email: string;
+  studentId?: string | null;
+  employeeId?: string | null;
+  phone?: string | null;
+  status?: string;
+  department?: DepartmentRef | null;
+  roles: RoleRef[];
+}
+
+export interface PermissionScopes {
+  global?: string[];
+  departments?: Record<string, string[]>;
+  events?: Record<string, string[]>;
+}
+
+export interface Me extends UserProfile {
+  permissions: string[];
+  scopes?: PermissionScopes;
+}
+
+export interface LoginResult {
+  accessToken: string;
+  refreshToken: string;
+  accessExpiresIn?: number;
+  refreshExpiresAt?: string;
+  user?: UserProfile;
+}
+
+export interface PaymentMethodAccount {
+  id: string;
+  method: string;
+  receiverAccount?: string | null;
+  accountType?: string | null;
+  isEnabled?: boolean;
+  instructions?: string | null;
+}
+
+export interface PaymentConfigSummary {
+  isPaid: boolean;
+  feeAmount: string | number;
+  currency: string;
+  paymentDeadline?: string | null;
+  proofRequired?: boolean;
+  instructions?: string | null;
+  methods?: PaymentMethodAccount[];
+}
+
+export interface EventSummary {
+  id: string;
+  title: string;
+  slug?: string;
+  description?: string;
+  status: string;
+  visibility?: string;
+  venue?: string | null;
+  startAt: string;
+  endAt: string;
+  registrationOpenAt?: string | null;
+  registrationCloseAt?: string | null;
+  capacity?: number | null;
+  registeredCount?: number;
+  requiresApproval?: boolean;
+  coverMediaId?: string | null;
+  contactEmail?: string | null;
+  contactPhone?: string | null;
+  paymentConfig?: PaymentConfigSummary | null;
+  category?: { id: string; name: string; slug: string } | null;
+  department?: DepartmentRef | null;
+  venueRef?: { id: string; name: string; location?: string | null; capacity?: number | null } | null;
+}
+
+export interface RegistrationSummary {
+  id: string;
+  eventId: string;
+  userId?: string;
+  status: string;
+  paymentStatus: string;
+  registeredAt?: string;
+  createdAt?: string;
+  event?: EventSummary | null;
+  user?: { id: string; fullName: string; email?: string; studentId?: string | null } | null;
+  tickets?: { id: string; status: string; issuedAt?: string; usedAt?: string | null; revokedAt?: string | null }[];
+  answers?: { formFieldId: string; value?: unknown; valueJson?: unknown; formField?: { label: string; fieldType: string } }[];
+}
+
+export interface TicketInfo {
+  ticketId: string;
+  eventId: string;
+  registrationId: string;
+  status: string;
+  issuedAt: string;
+  token: string;
+  qrPayload: string;
+}
+
+export interface NotificationItem {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  data?: Record<string, unknown> | null;
+  readAt?: string | null;
+  createdAt: string;
+}
+
+export interface DashboardData {
+  scope: string;
+  events?: { total: number; byStatus: Record<string, number> };
+  registrations?: { total: number; byStatus: Record<string, number> };
+  payments?: { byStatus: Record<string, number>; verifiedAmount: string | null };
+  attendance?: { attended: number; confirmedRegistrations: number; percentage: number };
+  upcomingEvents?: EventSummary[];
+  departments?: DepartmentRef[] | null;
+}
+
+export interface PaymentSubmission {
+  id: string;
+  registrationId: string;
+  amount: string | number;
+  method?: string | null;
+  reference?: string | null;
+  paymentInfo?: string | null;
+  note?: string | null;
+  status: string;
+  submittedAt?: string;
+  createdAt?: string;
+  proof?: { id: string; format?: string; purpose?: string; bytes?: number } | null;
+  registration?: {
+    id: string;
+    userId?: string;
+    status?: string;
+    eventId?: string;
+    event?: { id: string; title: string; startAt?: string; departmentId?: string } | null;
+    user?: { id: string; fullName: string; email?: string; studentId?: string | null } | null;
+  } | null;
+}
+
+export interface MediaAsset {
+  id: string;
+  purpose?: string;
+  format?: string;
+  bytes?: number;
+  width?: number | null;
+  height?: number | null;
+}

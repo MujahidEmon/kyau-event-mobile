@@ -1,56 +1,78 @@
-# Welcome to your Expo app 👋
+# KYAU Events — Mobile App
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Expo / React Native app for **all KYAU Events users** (students, faculty, organizers, verifiers, HODs, department admins and super admins), with push notifications and foldable-device layouts.
 
-## Get started
+- **Stack:** Expo SDK 58, React Native, TypeScript, Expo Router, React Query, Axios, React Hook Form, Zod, Reanimated, `expo-notifications`.
+- **Theme:** forest-green glass UI matching `kyau-event-web` (tokens in `src/theme/index.ts`).
+- **Backend:** `kyau-event-backend` REST API (`/api/v1`). See `../kyau-event-backend`.
 
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Getting started
 
 ```bash
-npm run reset-project
+npm install
+cp .env.example .env.local
+npm start
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+Set `EXPO_PUBLIC_API_URL` in `.env.local` to the backend API (must end in `/api/v1`):
 
-### Other setup steps
+- Web / iOS simulator: `http://localhost:4002/api/v1`
+- Android emulator: `http://10.0.2.2:4002/api/v1`
+- Physical device: `http://<your-pc-lan-ip>:4002/api/v1` (backend must be reachable on your network)
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+Optional `EXPO_PUBLIC_API_URL_FALLBACK` is probed via `/health` when the primary URL is unreachable.
 
-## Learn more
+## Scripts
 
-To learn more about developing your project with Expo, look at the following resources:
+| Command | Purpose |
+|---|---|
+| `npm start` | Start Expo dev server |
+| `npm run android` | Start on Android device/emulator |
+| `npm run web` | Start web preview |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run lint` | Expo ESLint |
+| `npm run doctor` | Expo dependency/config diagnostics |
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+## Current status (Phase 1 foundation)
 
-## Join the community
+Implemented:
+- Auth: login by email or student ID, refresh-token rotation (`expo-secure-store`), session restore, sign-out, `/auth/me` permissions/scopes.
+- API client: primary/fallback health probing, 401 refresh retry, network retry, error mapping, multipart upload helper.
+- Role-aware navigation: bottom nav with raised app-logo button, radial quick-action menu filtered by permissions, foldable navigation rail for expanded screens.
+- Screens: role-aware Home dashboard + event discovery, Event detail, My Tickets (rotating QR fetched on demand), Alerts (mark read/all read), Profile, Manage hub (permission-filtered work areas).
+- Push notifications: backend token registration/unregistration, Expo token refresh listener, notification deep links, Android channel setup.
+- Brand assets/icons/splash and EAS build profiles (`eas.json`).
 
-Join our community of developers creating universal apps.
+Planned next (see the mobile development plan):
+- Phase 2: verify push delivery end-to-end on a development build.
+- Phase 3: full participant registration + manual payment + proof upload, drafts, certificates, feedback.
+- Phase 4: staff/admin modules (registrations, payment verification, approvals, scanner/check-in, reports, venues, committees, admin config).
+- Phase 5: foldable hinge/flex-mode extensions and motion polish.
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+## Push notifications setup
+
+1. Create an Expo/EAS project and set `EXPO_PUBLIC_EAS_PROJECT_ID` (or run `npx eas-cli@latest init`).
+2. Remote push on Android requires a **development build** (not Expo Go): `npx eas-cli@latest build --profile development --platform android`.
+3. Add FCM v1 credentials for Android and APNs key for iOS in EAS.
+4. Backend registers device tokens at `POST /api/v1/notifications/push-tokens` and dispatches through Expo Push Service (optional `EXPO_ACCESS_TOKEN`).
+
+## Project structure
+
+```
+src/
+  app/
+    (auth)/login.tsx
+    (app)/_layout.tsx          # auth guard + push bridge
+    (app)/(shell)/             # home, tickets, manage, alerts, profile
+    (app)/event/[id].tsx
+  api/                         # axios client + endpoint modules
+  auth/                        # auth context + secure token store
+  components/                  # ui primitives, events, navigation
+  config/env.ts                # EXPO_PUBLIC_API_URL config
+  lib/                         # formatting/status helpers
+  navigation/config.ts         # role-aware tabs + quick actions
+  notifications/               # expo-notifications registration/deep links
+  permissions/                 # permission matching + scoped checks
+  theme/                       # design tokens
+  types/                       # API types
+```

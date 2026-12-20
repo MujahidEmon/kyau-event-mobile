@@ -1,0 +1,284 @@
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useQuery } from '@tanstack/react-query';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
+import { eventsApi } from '@/api/endpoints';
+import { useAuth } from '@/auth/context';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Screen } from '@/components/ui/Screen';
+import { ErrorState, LoadingState } from '@/components/ui/States';
+import { useToast } from '@/components/ui/Toast';
+import { colors, fonts, radii, spacing } from '@/theme';
+import { formatCurrency, formatDateTime, statusTone, titleCase } from '@/lib/format';
+
+const LOGO = require('@/assets/images/logo.png');
+
+function InfoRow({
+  icon,
+  label,
+  value,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  value: string;
+}) {
+  return (
+    <View style={styles.infoRow}>
+      <View style={styles.infoIcon}>
+        <Ionicons name={icon} size={16} color={colors.brandStrong} />
+      </View>
+      <View style={styles.infoText}>
+        <Text style={styles.infoLabel}>{label}</Text>
+        <Text style={styles.infoValue}>{value}</Text>
+      </View>
+    </View>
+  );
+}
+
+export default function EventDetailScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const { can } = useAuth();
+  const toast = useToast();
+
+  const eventQuery = useQuery({
+    queryKey: ['event', id],
+    queryFn: () => eventsApi.detail(String(id)),
+    enabled: Boolean(id),
+  });
+
+  if (eventQuery.isLoading) {
+    return (
+      <Screen>
+        <LoadingState label="Loading event…" />
+      </Screen>
+    );
+  }
+
+  if (eventQuery.isError || !eventQuery.data) {
+    return (
+      <Screen>
+        <ErrorState
+          title="Event unavailable"
+          message="This event could not be loaded or is not visible to your account."
+          onRetry={() => void eventQuery.refetch()}
+        />
+        <Button label="Go back" variant="secondary" onPress={() => router.back()} />
+      </Screen>
+    );
+  }
+
+  const event = eventQuery.data;
+  const paid = Boolean(event.paymentConfig?.isPaid);
+  const canRegister = can('registration:create_self');
+  const seatsLeft =
+    event.capacity !== null && event.capacity !== undefined
+      ? Math.max(event.capacity - (event.registeredCount ?? 0), 0)
+      : null;
+
+  return (
+    <Screen>
+      <View style={styles.topRow}>
+        <Pressable onPress={() => router.back()} style={styles.backButton} accessibilityLabel="Go back">
+          <Ionicons name="chevron-back" size={21} color={colors.ink} />
+        </Pressable>
+        <Text style={styles.topLabel} numberOfLines={1}>
+          {event.category?.name ?? 'Event details'}
+        </Text>
+        <Badge label={titleCase(event.status)} tone={statusTone(event.status)} />
+      </View>
+
+      <LinearGradient
+        colors={['#0D5C31', '#072B16']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.cover}
+      >
+        <Image source={LOGO} style={styles.coverLogo} resizeMode="contain" />
+        <View style={styles.coverBadge}>
+          <Ionicons name="calendar-outline" size={13} color="#FFFFFF" />
+          <Text style={styles.coverBadgeText}>{formatDateTime(event.startAt)}</Text>
+        </View>
+      </LinearGradient>
+
+      <View style={styles.titleBlock}>
+        <Text style={styles.title}>{event.title}</Text>
+        <View style={styles.badgeRow}>
+          <Badge label={paid ? formatCurrency(event.paymentConfig?.feeAmount, event.paymentConfig?.currency ?? 'BDT') : 'Free'} tone={paid ? 'accent' : 'ok'} dot={false} />
+          {event.requiresApproval ? <Badge label="Approval required" tone="quiet" dot={false} /> : null}
+          {seatsLeft !== null ? <Badge label={`${seatsLeft} seats left`} tone="brand" /> : null}
+        </View>
+        {event.description ? <Text style={styles.description}>{event.description}</Text> : null}
+      </View>
+
+      <Card style={styles.infoCard}>
+        <InfoRow icon="calendar-outline" label="Starts" value={formatDateTime(event.startAt)} />
+        <InfoRow icon="time-outline" label="Ends" value={formatDateTime(event.endAt)} />
+        <InfoRow
+          icon="location-outline"
+          label="Venue"
+          value={
+            event.venueRef?.name
+              ? `${event.venueRef.name}${event.venueRef.location ? ` · ${event.venueRef.location}` : ''}`
+              : event.venue ?? 'To be announced'
+          }
+        />
+        <InfoRow
+          icon="people-outline"
+          label="Organizer"
+          value={
+            event.department
+              ? `${event.department.name} (${event.department.code})`
+              : 'KYAU Events'
+          }
+        />
+        {event.registrationCloseAt ? (
+          <InfoRow
+            icon="hourglass-outline"
+            label="Registration closes"
+            value={formatDateTime(event.registrationCloseAt)}
+          />
+        ) : null}
+        {seatsLeft !== null ? (
+          <InfoRow
+            icon="people-circle-outline"
+            label="Capacity"
+            value={`${event.registeredCount ?? 0} / ${event.capacity} registered`}
+          />
+        ) : null}
+      </Card>
+
+      {paid ? (
+        <Card tone="brand" style={styles.paymentCard}>
+          <View style={styles.paymentTitleRow}>
+            <Ionicons name="wallet-outline" size={18} color={colors.brandStrong} />
+            <Text style={styles.paymentTitle}>Payment instructions</Text>
+          </View>
+          <Text style={styles.paymentAmount}>
+            {formatCurrency(event.paymentConfig?.feeAmount, event.paymentConfig?.currency ?? 'BDT')}
+          </Text>
+          <Text style={styles.paymentText}>
+            {event.paymentConfig?.instructions?.trim() ||
+              'Pay the registration fee using the instructions shared by the organizer, then submit your payment details during registration.'}
+          </Text>
+          <View style={styles.paymentNote}>
+            <Ionicons name="shield-checkmark-outline" size={15} color={colors.infoInk} />
+            <Text style={styles.paymentNoteText}>
+              Your registration is completed after your payment is verified by the organizer.
+            </Text>
+          </View>
+        </Card>
+      ) : null}
+
+      {canRegister ? (
+        <Button
+          label={paid ? `Register · ${formatCurrency(event.paymentConfig?.feeAmount, event.paymentConfig?.currency ?? 'BDT')}` : 'Register'}
+          icon="add-circle-outline"
+          fullWidth
+          onPress={() =>
+            toast.info('Registration flow is scheduled for Phase 3 of the mobile build.')
+          }
+        />
+      ) : (
+        <Card tone="surface2">
+          <Text style={styles.staffNote}>
+            Sign in as a participant to register. Staff management tools are available from the
+            Manage tab.
+          </Text>
+        </Card>
+      )}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  backButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: colors.ink,
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 2,
+  },
+  topLabel: { flex: 1, fontSize: 12.5, fontWeight: '600', color: colors.ink2 },
+  cover: {
+    height: 190,
+    borderRadius: radii.xl,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  coverLogo: { width: 150, height: 120, opacity: 0.92 },
+  coverBadge: {
+    position: 'absolute',
+    left: spacing.md,
+    bottom: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(4, 12, 8, 0.42)',
+  },
+  coverBadgeText: { fontSize: 11, fontWeight: '600', color: '#FFFFFF' },
+  titleBlock: { gap: spacing.sm },
+  title: {
+    fontFamily: fonts.bold,
+    fontSize: 24,
+    lineHeight: 29,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+    color: colors.ink,
+  },
+  badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  description: { fontSize: 13, lineHeight: 20, color: colors.ink2 },
+  infoCard: { gap: spacing.md },
+  infoRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+  infoIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    backgroundColor: colors.brandWash,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  infoText: { flex: 1, minWidth: 0, gap: 1 },
+  infoLabel: { fontSize: 10.5, fontWeight: '700', letterSpacing: 0.4, color: colors.ink3 },
+  infoValue: { fontSize: 13, lineHeight: 18, fontWeight: '600', color: colors.ink },
+  paymentCard: { gap: spacing.sm },
+  paymentTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  paymentTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.brandInk,
+  },
+  paymentAmount: {
+    fontFamily: fonts.bold,
+    fontSize: 20,
+    fontWeight: '800',
+    color: colors.ink,
+  },
+  paymentText: { fontSize: 12.5, lineHeight: 19, color: colors.ink2 },
+  paymentNote: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: colors.infoWash,
+    borderRadius: radii.md,
+    padding: spacing.md,
+    marginTop: 2,
+  },
+  paymentNoteText: { flex: 1, fontSize: 11.5, lineHeight: 17, color: colors.infoInk },
+  staffNote: { fontSize: 12, lineHeight: 18, color: colors.ink3, textAlign: 'center' },
+});

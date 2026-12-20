@@ -1,0 +1,330 @@
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
+import { Ionicons } from '@expo/vector-icons';
+import QRCode from 'react-native-qrcode-svg';
+import { registrationsApi, ticketsApi } from '@/api/endpoints';
+import { describeError } from '@/api/errors';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Screen } from '@/components/ui/Screen';
+import { EmptyState, ErrorState, LoadingState } from '@/components/ui/States';
+import { colors, fonts, radii, spacing } from '@/theme';
+import { formatDate, flagDate } from '@/lib/tickets';
+import { statusTone, titleCase } from '@/lib/format';
+import type { RegistrationSummary } from '@/types/api';
+
+function TicketPanel({
+  registration,
+  onClose,
+}: {
+  registration: RegistrationSummary;
+  onClose: () => void;
+}) {
+  const ticketQuery = useQuery({
+    queryKey: ['ticket', registration.id],
+    queryFn: () => ticketsApi.get(registration.id),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+
+  return (
+    <Card style={styles.ticketCard}>
+      <View style={styles.ticketHeader}>
+        <View style={styles.ticketHeaderText}>
+          <Text style={styles.ticketLabel}>ENTRY PASS</Text>
+          <Text style={styles.ticketTitle} numberOfLines={2}>
+            {registration.event?.title ?? 'Event ticket'}
+          </Text>
+          <Text style={styles.ticketSub}>
+            {registration.event?.startAt ? formatDate(registration.event.startAt) : ''}
+            {registration.event?.venueRef?.name || registration.event?.venue
+              ? ` · ${registration.event?.venueRef?.name ?? registration.event?.venue}`
+              : ''}
+          </Text>
+        </View>
+        <Pressable onPress={onClose} style={styles.closeButton} accessibilityLabel="Close ticket">
+          <Ionicons name="close" size={18} color={colors.ink2} />
+        </Pressable>
+      </View>
+
+      {ticketQuery.isLoading ? (
+        <LoadingState label="Generating your ticket QR…" />
+      ) : ticketQuery.isError ? (
+        <View style={styles.ticketError}>
+          <Ionicons name="alert-circle-outline" size={22} color={colors.badInk} />
+          <Text style={styles.ticketErrorText}>{describeError(ticketQuery.error)}</Text>
+          <Button
+            label="Try again"
+            size="sm"
+            variant="secondary"
+            icon="refresh"
+            onPress={() => void ticketQuery.refetch()}
+          />
+        </View>
+      ) : ticketQuery.data ? (
+        <>
+          <View style={styles.qrWrap}>
+            <QRCode
+              value={ticketQuery.data.qrPayload}
+              size={190}
+              color={colors.brandInk}
+              backgroundColor="#FFFFFF"
+            />
+          </View>
+          <View style={styles.ticketRef}>
+            <Ionicons name="ticket-outline" size={12} color={colors.brandStrong} />
+            <Text style={styles.ticketRefText}>
+              REF · {registration.id.slice(0, 8).toUpperCase()}
+            </Text>
+          </View>
+          <View style={styles.ticketMeta}>
+            <View style={styles.metaRow}>
+              <Text style={styles.metaKey}>Participant</Text>
+              <Text style={styles.metaValue}>{registration.user?.fullName ?? 'You'}</Text>
+            </View>
+            <View style={styles.metaRow}>
+              <Text style={styles.metaKey}>Status</Text>
+              <Text style={styles.metaValue}>Confirmed · ticket issued</Text>
+            </View>
+          </View>
+          <Text style={styles.rotateNote}>
+            Single-use QR · Rotates every time you open or refresh this screen
+          </Text>
+          <Button
+            label="Refresh QR code"
+            variant="secondary"
+            size="sm"
+            icon="refresh"
+            onPress={() => void ticketQuery.refetch()}
+          />
+        </>
+      ) : null}
+    </Card>
+  );
+}
+
+export default function TicketsScreen() {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const registrationsQuery = useQuery({
+    queryKey: ['registrations', 'me'],
+    queryFn: () => registrationsApi.mine({ limit: 50 }),
+  });
+
+  const registrations = registrationsQuery.data?.data ?? [];
+  const selected = registrations.find((item) => item.id === selectedId) ?? null;
+
+  return (
+    <Screen
+      refreshing={registrationsQuery.isRefetching}
+      onRefresh={() => void registrationsQuery.refetch()}
+    >
+      <View style={styles.pageHeader}>
+        <View style={styles.headerText}>
+          <Text style={styles.pageTitle}>My tickets</Text>
+          <Text style={styles.pageSub}>Show the QR at the entrance for check-in</Text>
+        </View>
+        <Badge
+          label={`${registrations.filter((r) => r.status === 'CONFIRMED').length} active`}
+          tone="brand"
+          dot={false}
+        />
+      </View>
+
+      {selected ? (
+        <TicketPanel registration={selected} onClose={() => setSelectedId(null)} />
+      ) : null}
+
+      {registrationsQuery.isLoading ? (
+        <Card>
+          <LoadingState label="Loading your registrations…" />
+        </Card>
+      ) : registrationsQuery.isError ? (
+        <Card>
+          <ErrorState
+            message="Could not load your registrations."
+            onRetry={() => void registrationsQuery.refetch()}
+          />
+        </Card>
+      ) : registrations.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon="qr-code-outline"
+            title="No registrations yet"
+            message="Find an event on the home tab and register to get your entry pass."
+          />
+        </Card>
+      ) : (
+        <View style={styles.list}>
+          {registrations.map((registration) => {
+            const confirmed = registration.status === 'CONFIRMED';
+            return (
+              <Card key={registration.id} style={styles.regCard}>
+                <View style={styles.regTop}>
+                  <View style={styles.regIcon}>
+                    <Ionicons name="ticket-outline" size={19} color={colors.brandStrong} />
+                  </View>
+                  <View style={styles.regBody}>
+                    <Text style={styles.regTitle} numberOfLines={2}>
+                      {registration.event?.title ?? 'Event registration'}
+                    </Text>
+                    <Text style={styles.regSub}>
+                      {registration.event?.startAt
+                        ? flagDate(registration.event.startAt)
+                        : `Ref ${registration.id.slice(0, 8).toUpperCase()}`}
+                    </Text>
+                  </View>
+                </View>
+                <View style={styles.badges}>
+                  <Badge
+                    label={titleCase(registration.status)}
+                    tone={statusTone(registration.status)}
+                  />
+                  <Badge
+                    label={titleCase(registration.paymentStatus)}
+                    tone={statusTone(registration.paymentStatus)}
+                    dot={false}
+                  />
+                </View>
+                {confirmed ? (
+                  <Button
+                    label={selectedId === registration.id ? 'QR shown above' : 'Show ticket QR'}
+                    icon="qr-code-outline"
+                    onPress={() => setSelectedId(registration.id)}
+                  />
+                ) : (
+                  <View style={styles.pendingNote}>
+                    <Ionicons name="time-outline" size={15} color={colors.infoInk} />
+                    <Text style={styles.pendingText}>
+                      {registration.paymentStatus === 'SUBMITTED' ||
+                      registration.paymentStatus === 'UNDER_REVIEW'
+                        ? 'Registration completes after payment verification.'
+                        : 'Your ticket becomes available once the registration is confirmed.'}
+                    </Text>
+                  </View>
+                )}
+              </Card>
+            );
+          })}
+        </View>
+      )}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  pageHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  headerText: { flex: 1, minWidth: 0 },
+  pageTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 24,
+    fontWeight: '800',
+    letterSpacing: -0.4,
+    color: colors.ink,
+  },
+  pageSub: { fontSize: 12, color: colors.ink3, marginTop: 2 },
+  list: { gap: spacing.md },
+  regCard: { gap: spacing.md },
+  regTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  regIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 13,
+    backgroundColor: colors.brandWash,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  regBody: { flex: 1, minWidth: 0, gap: 2 },
+  regTitle: { fontFamily: fonts.bold, fontSize: 14, fontWeight: '700', color: colors.ink },
+  regSub: { fontSize: 11.5, color: colors.ink3 },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  pendingNote: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: colors.infoWash,
+    borderRadius: radii.md,
+    padding: spacing.md,
+  },
+  pendingText: { flex: 1, fontSize: 11.5, lineHeight: 17, color: colors.infoInk },
+
+  ticketCard: {
+    backgroundColor: colors.surface,
+    borderTopWidth: 4,
+    borderTopColor: colors.brand,
+    alignItems: 'stretch',
+    gap: spacing.md,
+  },
+  ticketHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
+  ticketHeaderText: { flex: 1, minWidth: 0, alignItems: 'center', gap: 2 },
+  closeButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: colors.surface2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ticketLabel: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.3,
+    color: colors.brandStrong,
+  },
+  ticketTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 17,
+    fontWeight: '800',
+    textAlign: 'center',
+    color: colors.ink,
+  },
+  ticketSub: { fontSize: 11.5, color: colors.ink3, textAlign: 'center' },
+  qrWrap: {
+    alignSelf: 'center',
+    padding: 11,
+    borderRadius: 17,
+    backgroundColor: colors.surface,
+    shadowColor: colors.ink,
+    shadowOpacity: 0.12,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 5,
+  },
+  ticketRef: {
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    height: 25,
+    paddingHorizontal: 9,
+    borderRadius: 8,
+    backgroundColor: colors.brandWash,
+  },
+  ticketRefText: { fontSize: 10, fontWeight: '800', color: colors.brandStrong },
+  ticketMeta: { gap: 0 },
+  metaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 7,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.line,
+  },
+  metaKey: { fontSize: 11.5, color: colors.ink3 },
+  metaValue: { fontSize: 11.5, fontWeight: '600', color: colors.ink },
+  rotateNote: {
+    fontSize: 10.5,
+    lineHeight: 15,
+    color: colors.ink3,
+    textAlign: 'center',
+  },
+  ticketError: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.lg },
+  ticketErrorText: {
+    fontSize: 12,
+    lineHeight: 18,
+    color: colors.ink3,
+    textAlign: 'center',
+    maxWidth: 280,
+  },
+});

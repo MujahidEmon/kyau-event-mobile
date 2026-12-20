@@ -1,0 +1,254 @@
+import { api, unwrap, unwrapList } from './client';
+import type {
+  DashboardData,
+  EventSummary,
+  LoginResult,
+  Me,
+  NotificationItem,
+  PaymentConfigSummary,
+  PaymentSubmission,
+  RegistrationSummary,
+  TicketInfo,
+  UserProfile,
+} from '@/types/api';
+
+type Query = Record<string, string | number | boolean | undefined | null>;
+
+function cleanParams(params?: Query): Record<string, string | number | boolean> {
+  const out: Record<string, string | number | boolean> = {};
+  if (!params) return out;
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== '') out[key] = value;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Auth + profile
+// ---------------------------------------------------------------------------
+
+export const authApi = {
+  async login(identifier: string, password: string): Promise<LoginResult> {
+    const trimmed = identifier.trim();
+    const body = trimmed.includes('@')
+      ? { email: trimmed, password }
+      : { studentId: trimmed, password };
+    const response = await api.post('/auth/login', body, { skipAuthRefresh: true });
+    return unwrap(response);
+  },
+  async logout(refreshToken?: string): Promise<void> {
+    await api.post(
+      '/auth/logout',
+      refreshToken ? { refreshToken } : {},
+      { skipAuthRefresh: true },
+    );
+  },
+  async me(): Promise<Me> {
+    const response = await api.get('/auth/me');
+    return unwrap(response);
+  },
+  async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    await api.post('/auth/password/change', { currentPassword, newPassword });
+  },
+  async updateProfile(input: { fullName?: string; phone?: string | null; email?: string }): Promise<UserProfile> {
+    const response = await api.patch('/users/me', input);
+    return unwrap(response);
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Dashboard + events
+// ---------------------------------------------------------------------------
+
+export const eventsApi = {
+  async publicEvents(params?: Query): Promise<{ data: EventSummary[]; meta: any }> {
+    const response = await api.get('/events', { params: cleanParams(params) });
+    return unwrapList<EventSummary>(response);
+  },
+  async managedEvents(params?: Query): Promise<{ data: EventSummary[]; meta: any }> {
+    const response = await api.get('/events/manage/list', { params: cleanParams(params) });
+    return unwrapList<EventSummary>(response);
+  },
+  async detail(eventId: string): Promise<EventSummary> {
+    const response = await api.get(`/events/${eventId}`);
+    return unwrap(response);
+  },
+  async dashboard(): Promise<DashboardData> {
+    const response = await api.get('/dashboard');
+    return unwrap(response);
+  },
+  async myAssignments(): Promise<{ data: any[]; meta: any }> {
+    const response = await api.get('/users/me/assignments');
+    return unwrapList(response);
+  },
+  async myCommittees(): Promise<{ data: any[]; meta: any }> {
+    const response = await api.get('/committees/me');
+    return unwrapList(response);
+  },
+  async announcements(eventId: string): Promise<{ data: any[]; meta: any }> {
+    const response = await api.get(`/events/${eventId}/announcements`);
+    return unwrapList(response);
+  },
+  async submitEvent(eventId: string): Promise<EventSummary> {
+    const response = await api.post(`/events/${eventId}/submit`);
+    return unwrap(response);
+  },
+  async hodApprove(eventId: string): Promise<EventSummary> {
+    const response = await api.post(`/events/${eventId}/hod-approve`);
+    return unwrap(response);
+  },
+  async hodReject(eventId: string, reason: string): Promise<EventSummary> {
+    const response = await api.post(`/events/${eventId}/hod-reject`, { reason });
+    return unwrap(response);
+  },
+  async approve(eventId: string): Promise<EventSummary> {
+    const response = await api.post(`/events/${eventId}/approve`);
+    return unwrap(response);
+  },
+  async reject(eventId: string, reason: string): Promise<EventSummary> {
+    const response = await api.post(`/events/${eventId}/reject`, { reason });
+    return unwrap(response);
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Registrations + payments + tickets
+// ---------------------------------------------------------------------------
+
+export const registrationsApi = {
+  async mine(params?: Query): Promise<{ data: RegistrationSummary[]; meta: any }> {
+    const response = await api.get('/registrations/me', { params: cleanParams(params) });
+    return unwrapList<RegistrationSummary>(response);
+  },
+  async detail(registrationId: string): Promise<RegistrationSummary> {
+    const response = await api.get(`/registrations/${registrationId}`);
+    return unwrap(response);
+  },
+  async forEvent(eventId: string, params?: Query): Promise<{ data: RegistrationSummary[]; meta: any }> {
+    const response = await api.get(`/events/${eventId}/registrations`, {
+      params: cleanParams(params),
+    });
+    return unwrapList<RegistrationSummary>(response);
+  },
+  async formFields(eventId: string): Promise<{ data: any[]; meta: any }> {
+    const response = await api.get(`/events/${eventId}/registration-form-fields`);
+    return unwrapList(response);
+  },
+  async create(eventId: string, body: unknown, idempotencyKey?: string): Promise<RegistrationSummary> {
+    const response = await api.post(`/events/${eventId}/registrations`, body, {
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    });
+    return unwrap(response);
+  },
+  async cancel(registrationId: string, reason?: string): Promise<RegistrationSummary> {
+    const response = await api.post(`/registrations/${registrationId}/cancel`, reason ? { reason } : {});
+    return unwrap(response);
+  },
+  async approve(registrationId: string): Promise<RegistrationSummary> {
+    const response = await api.post(`/registrations/${registrationId}/approve`);
+    return unwrap(response);
+  },
+  async reject(registrationId: string, reason: string): Promise<RegistrationSummary> {
+    const response = await api.post(`/registrations/${registrationId}/reject`, { reason });
+    return unwrap(response);
+  },
+};
+
+export const paymentsApi = {
+  async config(eventId: string): Promise<PaymentConfigSummary> {
+    const response = await api.get(`/events/${eventId}/payment-config`);
+    return unwrap(response);
+  },
+  async submissionsForEvent(eventId: string, params?: Query): Promise<{ data: PaymentSubmission[]; meta: any }> {
+    const response = await api.get(`/events/${eventId}/payment-submissions`, {
+      params: cleanParams(params),
+    });
+    return unwrapList<PaymentSubmission>(response);
+  },
+  async submit(registrationId: string, body: unknown, idempotencyKey?: string): Promise<PaymentSubmission> {
+    const response = await api.post(`/registrations/${registrationId}/payments`, body, {
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    });
+    return unwrap(response);
+  },
+  async listForRegistration(registrationId: string): Promise<{ data: PaymentSubmission[]; meta: any }> {
+    const response = await api.get(`/registrations/${registrationId}/payments`);
+    return unwrapList<PaymentSubmission>(response);
+  },
+  async submission(submissionId: string): Promise<PaymentSubmission> {
+    const response = await api.get(`/payment-submissions/${submissionId}`);
+    return unwrap(response);
+  },
+  async proof(submissionId: string): Promise<{ mediaId?: string; url?: string | null; format?: string; resourceType?: string }> {
+    const response = await api.get(`/payment-submissions/${submissionId}/proof`);
+    return unwrap(response);
+  },
+  async verify(submissionId: string): Promise<PaymentSubmission> {
+    const response = await api.post(`/payment-submissions/${submissionId}/verify`);
+    return unwrap(response);
+  },
+  async reject(submissionId: string, reason: string): Promise<PaymentSubmission> {
+    const response = await api.post(`/payment-submissions/${submissionId}/reject`, { reason });
+    return unwrap(response);
+  },
+  async requestResubmission(submissionId: string, reason: string): Promise<PaymentSubmission> {
+    const response = await api.post(`/payment-submissions/${submissionId}/request-resubmission`, { reason });
+    return unwrap(response);
+  },
+  async markUnderReview(submissionId: string): Promise<PaymentSubmission> {
+    const response = await api.post(`/payment-submissions/${submissionId}/under-review`);
+    return unwrap(response);
+  },
+};
+
+export const ticketsApi = {
+  /** Rotates the active ticket token on every call — call on screen focus only. */
+  async get(registrationId: string): Promise<TicketInfo> {
+    const response = await api.get(`/registrations/${registrationId}/ticket`);
+    return unwrap(response);
+  },
+  async sendEmail(registrationId: string): Promise<{ status?: string; lastError?: string | null; queued?: boolean }> {
+    const response = await api.post(`/registrations/${registrationId}/ticket/email`);
+    return unwrap(response);
+  },
+  async checkIn(eventId: string, token: string): Promise<any> {
+    const response = await api.post(`/events/${eventId}/attendance/check-in`, { token });
+    return unwrap(response);
+  },
+  async manualCheckIn(eventId: string, registrationId: string, reason: string): Promise<any> {
+    const response = await api.post(`/events/${eventId}/attendance/manual`, { registrationId, reason });
+    return unwrap(response);
+  },
+  async attendance(eventId: string, params?: Query): Promise<{ data: any[]; meta: any }> {
+    const response = await api.get(`/events/${eventId}/attendance`, { params: cleanParams(params) });
+    return unwrapList(response);
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Notifications + push tokens
+// ---------------------------------------------------------------------------
+
+export const notificationsApi = {
+  async list(params?: Query): Promise<{ data: NotificationItem[]; meta: any }> {
+    const response = await api.get('/notifications', { params: cleanParams(params) });
+    return unwrapList<NotificationItem>(response);
+  },
+  async markRead(id: string): Promise<void> {
+    await api.patch(`/notifications/${id}/read`);
+  },
+  async markAllRead(): Promise<void> {
+    await api.post('/notifications/read-all');
+  },
+  async registerPushToken(input: {
+    token: string;
+    platform: 'ANDROID' | 'IOS';
+    deviceId?: string;
+    appVersion?: string;
+  }): Promise<void> {
+    await api.post('/notifications/push-tokens', input);
+  },
+  async unregisterPushToken(token: string): Promise<void> {
+    await api.delete('/notifications/push-tokens', { data: { token } });
+  },
+};
