@@ -20,6 +20,21 @@ interface ManageSection {
 
 const SECTIONS: ManageSection[] = [
   {
+    key: 'events',
+    title: 'Event management',
+    description: 'Create, edit, submit, publish and manage event lifecycle.',
+    icon: 'calendar-outline',
+    anyPermissions: [
+      'event:create',
+      'event:update',
+      'event:read_dept',
+      'event:read_any',
+      'event:read_assigned',
+    ],
+    phase: 'Phase 4B',
+    route: '/manage/events',
+  },
+  {
     key: 'approvals',
     title: 'Approvals',
     description: 'HOD stage-1 and Super Admin final event approvals.',

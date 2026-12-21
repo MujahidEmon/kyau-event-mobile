@@ -134,6 +134,32 @@ export const eventsApi = {
     });
     return unwrapList(response);
   },
+  async create(input: Record<string, unknown>): Promise<EventSummary> {
+    const response = await api.post('/events', input);
+    return unwrap(response);
+  },
+  async update(eventId: string, input: Record<string, unknown>): Promise<EventSummary> {
+    const response = await api.patch(`/events/${eventId}`, input);
+    return unwrap(response);
+  },
+  async sessions(eventId: string): Promise<{ data: any[]; meta: any }> {
+    const response = await api.get(`/events/${eventId}/sessions`);
+    return unwrapList(response);
+  },
+};
+
+export const departmentsApi = {
+  async list(params?: Query): Promise<{ data: any[]; meta: any }> {
+    const response = await api.get('/departments', { params: cleanParams(params) });
+    return unwrapList(response);
+  },
+};
+
+export const categoriesApi = {
+  async list(params?: Query): Promise<{ data: any[]; meta: any }> {
+    const response = await api.get('/event-categories', { params: cleanParams(params) });
+    return unwrapList(response);
+  },
 };
 
 // ---------------------------------------------------------------------------
@@ -182,6 +208,24 @@ export const registrationsApi = {
 export const paymentsApi = {
   async config(eventId: string): Promise<PaymentConfigSummary> {
     const response = await api.get(`/events/${eventId}/payment-config`);
+    return unwrap(response);
+  },
+  async saveConfig(
+    eventId: string,
+    input: {
+      isPaid: boolean;
+      feeAmount: number;
+      currency?: 'BDT';
+      paymentDeadline?: string;
+      proofRequired?: boolean;
+      instructions?: string;
+    },
+  ): Promise<PaymentConfigSummary> {
+    const response = await api.put(`/events/${eventId}/payment-config`, {
+      currency: 'BDT',
+      proofRequired: true,
+      ...input,
+    });
     return unwrap(response);
   },
   async submissionsForEvent(eventId: string, params?: Query): Promise<{ data: PaymentSubmission[]; meta: any }> {

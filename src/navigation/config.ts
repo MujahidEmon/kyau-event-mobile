@@ -87,6 +87,20 @@ export const QUICK_ACTIONS: QuickAction[] = [
     anyPermissions: ['registration:create_self', 'payment:submit_self', 'registration:read_self'],
   },
   {
+    key: 'manage-events',
+    label: 'Events',
+    icon: 'calendar-outline',
+    color: colors.brand,
+    route: '/manage/events',
+    anyPermissions: [
+      'event:create',
+      'event:update',
+      'event:read_dept',
+      'event:read_any',
+      'event:read_assigned',
+    ],
+  },
+  {
     key: 'approvals',
     label: 'Approvals',
     icon: 'checkmark-done-outline',

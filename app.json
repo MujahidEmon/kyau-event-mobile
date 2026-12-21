@@ -64,7 +64,8 @@
         {
           "cameraPermission": "Allow KYAU Events to use the camera to scan ticket QR codes for check-in."
         }
-      ]
+      ],
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": true,

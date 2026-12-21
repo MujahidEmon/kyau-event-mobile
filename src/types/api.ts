@@ -88,9 +88,12 @@ export interface EventSummary {
   description?: string;
   status: string;
   visibility?: string;
+  audience?: string;
   departmentId?: string | null;
   categoryId?: string | null;
   venue?: string | null;
+  venueId?: string | null;
+  timezone?: string;
   startAt: string;
   endAt: string;
   registrationOpenAt?: string | null;
@@ -98,6 +101,10 @@ export interface EventSummary {
   capacity?: number | null;
   registeredCount?: number;
   requiresApproval?: boolean;
+  allowWaitlist?: boolean;
+  facultyRegistrationEnabled?: boolean;
+  studentsMustRegister?: boolean;
+  attendanceMandatory?: boolean;
   coverMediaId?: string | null;
   contactEmail?: string | null;
   contactPhone?: string | null;
