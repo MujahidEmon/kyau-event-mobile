@@ -7,8 +7,9 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeIn } from 'react-native-reanimated';
+import { TAB_BAR_HEIGHT } from '@/navigation/config';
 import { colors, spacing } from '@/theme';
 
 interface ScreenProps {
@@ -26,8 +27,12 @@ export function Screen({
   refreshing = false,
   onRefresh,
   contentStyle,
-  bottomInset = 112,
+  bottomInset,
 }: ScreenProps) {
+  const insets = useSafeAreaInsets();
+  const resolvedBottomInset =
+    bottomInset ?? Math.max(insets.bottom, 0) + TAB_BAR_HEIGHT + 28;
+
   return (
     <SafeAreaView edges={['top']} style={styles.root}>
       <Animated.View entering={FadeIn.duration(280)} style={styles.flex}>
@@ -36,7 +41,7 @@ export function Screen({
           style={styles.flex}
           contentContainerStyle={[
             styles.content,
-            { paddingBottom: bottomInset },
+            { paddingBottom: resolvedBottomInset },
             contentStyle,
           ]}
           showsVerticalScrollIndicator={false}
@@ -55,7 +60,14 @@ export function Screen({
           {children}
         </ScrollView>
       ) : (
-        <View style={[styles.flex, styles.content, { paddingBottom: bottomInset }, contentStyle]}>
+        <View
+          style={[
+            styles.flex,
+            styles.content,
+            { paddingBottom: resolvedBottomInset },
+            contentStyle,
+          ]}
+        >
           {children}
         </View>
       )}

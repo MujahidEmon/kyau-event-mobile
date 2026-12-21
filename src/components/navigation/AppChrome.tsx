@@ -236,8 +236,8 @@ export function AppChrome({ children }: { children?: ReactNode }) {
 
   const firstTwo = tabs.slice(0, 2);
   const lastTwo = tabs.slice(2);
-  const navBottom = Math.max(insets.bottom, 10) + 10;
-  const bottomOffset = isExpanded ? navBottom + 88 : navBottom + TAB_BAR_HEIGHT;
+  const safeBottom = Math.max(insets.bottom, 0);
+  const bottomOffset = isExpanded ? safeBottom + 88 : safeBottom + TAB_BAR_HEIGHT;
 
   return (
     <View style={styles.root}>
@@ -291,28 +291,27 @@ export function AppChrome({ children }: { children?: ReactNode }) {
           <BlurTargetView ref={blurTargetRef} style={styles.compactContent}>
             {children ?? <Slot />}
           </BlurTargetView>
-          <View
-            pointerEvents="box-none"
-            style={[styles.navWrap, { bottom: navBottom }]}
-          >
-            <View style={styles.tabbar}>
-              {firstTwo.map((tab) => (
-                <TabButton
-                  key={tab.key}
-                  tab={tab}
-                  active={isTabActive(pathname, tab)}
-                  onPress={() => handleTab(tab)}
-                />
-              ))}
-              <CenterLogoButton open={quickOpen} onPress={toggleQuick} />
-              {lastTwo.map((tab) => (
-                <TabButton
-                  key={tab.key}
-                  tab={tab}
-                  active={isTabActive(pathname, tab)}
-                  onPress={() => handleTab(tab)}
-                />
-              ))}
+          <View pointerEvents="box-none" style={styles.navWrap}>
+            <View style={[styles.tabbar, { paddingBottom: safeBottom }]}>
+              <View style={styles.tabRow}>
+                {firstTwo.map((tab) => (
+                  <TabButton
+                    key={tab.key}
+                    tab={tab}
+                    active={isTabActive(pathname, tab)}
+                    onPress={() => handleTab(tab)}
+                  />
+                ))}
+                <CenterLogoButton open={quickOpen} onPress={toggleQuick} />
+                {lastTwo.map((tab) => (
+                  <TabButton
+                    key={tab.key}
+                    tab={tab}
+                    active={isTabActive(pathname, tab)}
+                    onPress={() => handleTab(tab)}
+                  />
+                ))}
+              </View>
             </View>
           </View>
         </>
@@ -370,22 +369,29 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 12,
     right: 12,
+    bottom: 0,
+    paddingTop: 24,
     zIndex: 40,
     elevation: 12,
   },
   tabbar: {
-    height: TAB_BAR_HEIGHT,
-    borderRadius: 24,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
     backgroundColor: '#FFFFFF',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    paddingHorizontal: 6,
     shadowColor: colors.ink,
     shadowOpacity: 0.16,
     shadowRadius: 24,
     shadowOffset: { width: 0, height: 14 },
     elevation: 12,
+  },
+  tabRow: {
+    height: TAB_BAR_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    paddingHorizontal: 6,
   },
   tab: {
     flex: 1,
