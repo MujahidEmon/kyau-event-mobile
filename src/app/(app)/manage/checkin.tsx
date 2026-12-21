@@ -51,7 +51,9 @@ function EventScanner({ eventId }: { eventId: string }) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const { canForEvent } = useAuth();
-  const { isTwoPane } = useFoldableLayout();
+  const { isTwoPane, flexMode, hingeOrientation } = useFoldableLayout();
+  const scannerWide = isTwoPane || flexMode;
+  const scannerColumn = flexMode && hingeOrientation === 'HORIZONTAL';
   const [permission, requestPermission] = useCameraPermissions();
 
   const [processing, setProcessing] = useState(false);
@@ -164,10 +166,22 @@ function EventScanner({ eventId }: { eventId: string }) {
           />
         </Card>
       ) : (
-        <View style={[styles.scannerLayout, isTwoPane && styles.scannerLayoutWide]}>
+        <View
+          style={[
+            styles.scannerLayout,
+            scannerWide && styles.scannerLayoutWide,
+            scannerColumn && styles.scannerLayoutColumn,
+          ]}
+        >
           <View style={styles.scannerPrimary}>
           {canUseCamera ? (
-            <View style={[styles.cameraWrap, isTwoPane && styles.cameraWrapWide]}>
+            <View
+              style={[
+                styles.cameraWrap,
+                scannerWide && !scannerColumn && styles.cameraWrapWide,
+                scannerColumn && styles.cameraWrapFlex,
+              ]}
+            >
               <CameraView
                 style={styles.camera}
                 facing="back"
@@ -215,7 +229,7 @@ function EventScanner({ eventId }: { eventId: string }) {
           )}
           </View>
 
-          <View style={[styles.scannerSide, isTwoPane && styles.scannerSideWide]}>
+          <View style={[styles.scannerSide, scannerWide && styles.scannerSideWide]}>
           {result ? (
             <Card
               style={[
@@ -304,6 +318,7 @@ const styles = StyleSheet.create({
   topSub: { fontSize: 11.5, color: colors.ink3, marginTop: 1 },
   scannerLayout: { gap: spacing.lg },
   scannerLayoutWide: { flexDirection: 'row', alignItems: 'flex-start' },
+  scannerLayoutColumn: { flexDirection: 'column', alignItems: 'stretch' },
   scannerPrimary: { flex: 1.25, minWidth: 0 },
   scannerSide: { gap: spacing.lg },
   scannerSideWide: { flex: 1, minWidth: 0 },
@@ -316,6 +331,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   cameraWrapWide: { height: 380 },
+  cameraWrapFlex: { height: 270 },
   camera: {
     position: 'absolute',
     top: 0,

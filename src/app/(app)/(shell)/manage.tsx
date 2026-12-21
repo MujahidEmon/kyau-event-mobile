@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/auth/context';
@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
 import { EmptyState } from '@/components/ui/States';
 import { colors, fonts, radii, spacing } from '@/theme';
+import { useFoldableLayout } from '@/foldable/use-foldable-layout';
 
 interface ManageSection {
   key: string;
@@ -127,11 +128,10 @@ export default function ManageScreen() {
   const { canAny } = useAuth();
   const router = useRouter();
   const { section } = useLocalSearchParams<{ section?: string }>();
-  const { width } = useWindowDimensions();
+  const { isTwoPane: isExpanded } = useFoldableLayout();
 
   const visibleSections = SECTIONS.filter((item) => canAny(item.anyPermissions));
   const selected = visibleSections.find((item) => item.key === section) ?? null;
-  const isExpanded = width >= 760;
 
   const openSection = (item: ManageSection) => {
     if (item.route) {
