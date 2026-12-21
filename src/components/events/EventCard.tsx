@@ -25,9 +25,8 @@ function coverGradient(event: EventSummary): readonly [string, string] {
   return COVER_GRADIENTS[seed % COVER_GRADIENTS.length];
 }
 
-function isRegistrationOpen(event: EventSummary): boolean {
-  if (event.status !== 'PUBLISHED') return false;
-  const now = Date.now();
+function isRegistrationOpen(event: EventSummary, now: number): boolean {
+  if (event.status !== 'PUBLISHED' || now <= 0) return false;
   const open = event.registrationOpenAt ? new Date(event.registrationOpenAt).getTime() <= now : true;
   const close = event.registrationCloseAt ? new Date(event.registrationCloseAt).getTime() >= now : true;
   return open && close;
@@ -35,13 +34,20 @@ function isRegistrationOpen(event: EventSummary): boolean {
 
 interface EventCardProps {
   event: EventSummary;
+  now?: number;
   onPress?: () => void;
   actionLabel?: string;
   onAction?: () => void;
 }
 
-export function EventCard({ event, onPress, actionLabel = 'View', onAction }: EventCardProps) {
-  const open = isRegistrationOpen(event);
+export function EventCard({
+  event,
+  now = 0,
+  onPress,
+  actionLabel = 'View',
+  onAction,
+}: EventCardProps) {
+  const open = isRegistrationOpen(event, now);
   const paid = Boolean(event.paymentConfig?.isPaid);
   const fee = paid
     ? formatCurrency(event.paymentConfig?.feeAmount, event.paymentConfig?.currency ?? 'BDT')

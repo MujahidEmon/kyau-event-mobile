@@ -10,9 +10,9 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
 import { ErrorState, LoadingState } from '@/components/ui/States';
-import { useToast } from '@/components/ui/Toast';
 import { colors, fonts, radii, spacing } from '@/theme';
 import { formatCurrency, formatDateTime, statusTone, titleCase } from '@/lib/format';
+import { useNow } from '@/hooks/use-now';
 
 const LOGO = require('@/assets/images/logo.png');
 
@@ -42,7 +42,7 @@ export default function EventDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { can } = useAuth();
-  const toast = useToast();
+  const now = useNow();
 
   const eventQuery = useQuery({
     queryKey: ['event', id],
@@ -78,6 +78,12 @@ export default function EventDetailScreen() {
     event.capacity !== null && event.capacity !== undefined
       ? Math.max(event.capacity - (event.registeredCount ?? 0), 0)
       : null;
+  const registrationOpen =
+    now > 0 &&
+    event.status === 'PUBLISHED' &&
+    (!event.registrationOpenAt || new Date(event.registrationOpenAt).getTime() <= now) &&
+    (!event.registrationCloseAt || new Date(event.registrationCloseAt).getTime() >= now) &&
+    (seatsLeft === null || seatsLeft > 0);
 
   return (
     <Screen>
@@ -175,12 +181,17 @@ export default function EventDetailScreen() {
 
       {canRegister ? (
         <Button
-          label={paid ? `Register · ${formatCurrency(event.paymentConfig?.feeAmount, event.paymentConfig?.currency ?? 'BDT')}` : 'Register'}
-          icon="add-circle-outline"
-          fullWidth
-          onPress={() =>
-            toast.info('Registration flow is scheduled for Phase 3 of the mobile build.')
+          label={
+            registrationOpen
+              ? paid
+                ? `Register · ${formatCurrency(event.paymentConfig?.feeAmount, event.paymentConfig?.currency ?? 'BDT')}`
+                : 'Register'
+              : 'Registration closed'
           }
+          icon={registrationOpen ? 'add-circle-outline' : 'lock-closed-outline'}
+          fullWidth
+          disabled={!registrationOpen}
+          onPress={() => router.push(`/register/${event.id}` as never)}
         />
       ) : (
         <Card tone="surface2">

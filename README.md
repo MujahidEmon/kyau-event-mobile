@@ -33,19 +33,21 @@ Optional `EXPO_PUBLIC_API_URL_FALLBACK` is probed via `/health` when the primary
 | `npm run lint` | Expo ESLint |
 | `npm run doctor` | Expo dependency/config diagnostics |
 
-## Current status (Phase 1 foundation)
+## Current status
 
 Implemented:
 - Auth: login by email or student ID, refresh-token rotation (`expo-secure-store`), session restore, sign-out, `/auth/me` permissions/scopes.
 - API client: primary/fallback health probing, 401 refresh retry, network retry, error mapping, multipart upload helper.
 - Role-aware navigation: bottom nav with raised app-logo button, radial quick-action menu filtered by permissions, foldable navigation rail for expanded screens.
 - Screens: role-aware Home dashboard + event discovery, Event detail, My Tickets (rotating QR fetched on demand), Alerts (mark read/all read), Profile, Manage hub (permission-filtered work areas).
-- Push notifications: backend token registration/unregistration, Expo token refresh listener, notification deep links, Android channel setup.
+- Registration flow: multi-step details → dynamic form fields (text, textarea, number, date, select, multiselect, checkbox, file upload) → manual payment (method, instructions, payment info/TXID, proof upload) → review/consent; idempotency keys; saved local drafts with a Home resume/discard banner.
+- Registration detail: status/payment badges, payment resubmission form, payment history, ticket CTA when confirmed, answers summary, cancel registration.
+- Push notifications: backend token registration/unregistration, Expo token refresh listener, notification deep links (event/registration/alerts), Android channel setup.
 - Brand assets/icons/splash and EAS build profiles (`eas.json`).
 
 Planned next (see the mobile development plan):
 - Phase 2: verify push delivery end-to-end on a development build.
-- Phase 3: full participant registration + manual payment + proof upload, drafts, certificates, feedback.
+- Phase 3 remaining: certificates, feedback, attendance history.
 - Phase 4: staff/admin modules (registrations, payment verification, approvals, scanner/check-in, reports, venues, committees, admin config).
 - Phase 5: foldable hinge/flex-mode extensions and motion polish.
 

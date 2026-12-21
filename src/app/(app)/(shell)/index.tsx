@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/auth/context';
 import { eventsApi, notificationsApi, registrationsApi } from '@/api/endpoints';
@@ -15,6 +15,11 @@ import { EventCard } from '@/components/events/EventCard';
 import { isStaffUser } from '@/permissions';
 import { colors, fonts, radii, spacing } from '@/theme';
 import { formatDate, initials, statusTone, titleCase } from '@/lib/format';
+import { useNow } from '@/hooks/use-now';
+import {
+  clearRegistrationDraft,
+  listRegistrationDrafts,
+} from '@/lib/registration-drafts';
 import type { EventSummary, RegistrationSummary } from '@/types/api';
 
 function StatCard({
@@ -51,8 +56,32 @@ function StatCard({
 export default function HomeScreen() {
   const { me, canAny } = useAuth();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const staff = isStaffUser(me);
+  const now = useNow();
   const [search, setSearch] = useState('');
+
+  const draftsQuery = useQuery({
+    queryKey: ['registration-drafts', me?.id],
+    queryFn: () => listRegistrationDrafts(me?.id),
+    enabled: Boolean(me?.id),
+  });
+  const activeDraft = (draftsQuery.data ?? [])[0] ?? null;
+
+  const discardDraft = (eventId: string, eventTitle: string) => {
+    Alert.alert('Discard draft', `Discard your saved registration for "${eventTitle}"?`, [
+      { text: 'Keep draft', style: 'cancel' },
+      {
+        text: 'Discard',
+        style: 'destructive',
+        onPress: async () => {
+          if (!me?.id) return;
+          await clearRegistrationDraft(me.id, eventId);
+          void queryClient.invalidateQueries({ queryKey: ['registration-drafts', me.id] });
+        },
+      },
+    ]);
+  };
 
   const dashboardQuery = useQuery({
     queryKey: ['dashboard'],
@@ -137,6 +166,36 @@ export default function HomeScreen() {
           {unread > 0 ? <View style={styles.bellDot} /> : null}
         </Pressable>
       </View>
+
+      {activeDraft ? (
+        <Card tone="brand" style={styles.draftCard}>
+          <View style={styles.draftRow}>
+            <View style={styles.draftIcon}>
+              <Ionicons name="document-text-outline" size={19} color={colors.brandStrong} />
+            </View>
+            <View style={styles.draftText}>
+              <Text style={styles.draftTitle}>Complete your registration</Text>
+              <Text style={styles.draftSub} numberOfLines={2}>
+                Your progress for “{activeDraft.eventTitle}” was saved.
+              </Text>
+            </View>
+          </View>
+          <View style={styles.draftActions}>
+            <Button
+              label="Resume"
+              icon="arrow-forward-circle-outline"
+              size="sm"
+              onPress={() => router.push(`/register/${activeDraft.eventId}` as never)}
+            />
+            <Button
+              label="Discard"
+              variant="ghost"
+              size="sm"
+              onPress={() => discardDraft(activeDraft.eventId, activeDraft.eventTitle)}
+            />
+          </View>
+        </Card>
+      ) : null}
 
       {dashboardQuery.data && dashboardQuery.data.scope !== 'NONE' ? (
         <View style={styles.statsGrid}>
@@ -250,6 +309,7 @@ export default function HomeScreen() {
             <EventCard
               key={event.id}
               event={event}
+              now={now}
               onPress={() => router.push(`/event/${event.id}` as never)}
               actionLabel={staff ? 'Open' : 'Details'}
             />
@@ -364,6 +424,20 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.surface,
   },
+  draftCard: { gap: spacing.md },
+  draftRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  draftIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  draftText: { flex: 1, minWidth: 0, gap: 2 },
+  draftTitle: { fontFamily: fonts.bold, fontSize: 13.5, fontWeight: '700', color: colors.ink },
+  draftSub: { fontSize: 11.5, lineHeight: 16.5, color: colors.ink3 },
+  draftActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm },
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',

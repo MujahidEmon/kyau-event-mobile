@@ -125,8 +125,8 @@ export function subscribeToPushTokenRefresh(onRegistered?: (token: string) => vo
 function routeFromNotificationData(data: Record<string, unknown> | undefined): string | null {
   if (!data) return null;
   if (typeof data.url === 'string' && data.url.startsWith('/')) return data.url;
+  if (typeof data.registrationId === 'string') return `/registration/${data.registrationId}`;
   if (typeof data.eventId === 'string') return `/event/${data.eventId}`;
-  if (typeof data.registrationId === 'string') return '/tickets';
   return '/alerts';
 }
 
