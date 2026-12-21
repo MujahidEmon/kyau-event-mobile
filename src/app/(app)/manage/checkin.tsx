@@ -16,6 +16,7 @@ import { useToast } from '@/components/ui/Toast';
 import { StaffEventPicker } from '@/components/staff/StaffEventPicker';
 import { colors, fonts, radii, spacing } from '@/theme';
 import { formatDateTime } from '@/lib/format';
+import { useFoldableLayout } from '@/foldable/use-foldable-layout';
 
 interface ScanResult {
   type: 'success' | 'error';
@@ -50,6 +51,7 @@ function EventScanner({ eventId }: { eventId: string }) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const { canForEvent } = useAuth();
+  const { isTwoPane } = useFoldableLayout();
   const [permission, requestPermission] = useCameraPermissions();
 
   const [processing, setProcessing] = useState(false);
@@ -162,9 +164,10 @@ function EventScanner({ eventId }: { eventId: string }) {
           />
         </Card>
       ) : (
-        <>
+        <View style={[styles.scannerLayout, isTwoPane && styles.scannerLayoutWide]}>
+          <View style={styles.scannerPrimary}>
           {canUseCamera ? (
-            <View style={styles.cameraWrap}>
+            <View style={[styles.cameraWrap, isTwoPane && styles.cameraWrapWide]}>
               <CameraView
                 style={styles.camera}
                 facing="back"
@@ -210,7 +213,9 @@ function EventScanner({ eventId }: { eventId: string }) {
               />
             </Card>
           )}
+          </View>
 
+          <View style={[styles.scannerSide, isTwoPane && styles.scannerSideWide]}>
           {result ? (
             <Card
               style={[
@@ -272,7 +277,8 @@ function EventScanner({ eventId }: { eventId: string }) {
               onPress={() => void checkIn(manualToken, 'manual')}
             />
           </Card>
-        </>
+          </View>
+        </View>
       )}
     </Screen>
   );
@@ -296,6 +302,11 @@ const styles = StyleSheet.create({
   topText: { flex: 1, minWidth: 0 },
   topTitle: { fontFamily: fonts.bold, fontSize: 20, fontWeight: '800', color: colors.ink },
   topSub: { fontSize: 11.5, color: colors.ink3, marginTop: 1 },
+  scannerLayout: { gap: spacing.lg },
+  scannerLayoutWide: { flexDirection: 'row', alignItems: 'flex-start' },
+  scannerPrimary: { flex: 1.25, minWidth: 0 },
+  scannerSide: { gap: spacing.lg },
+  scannerSideWide: { flex: 1, minWidth: 0 },
   cameraWrap: {
     height: 300,
     borderRadius: radii.xl,
@@ -304,6 +315,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  cameraWrapWide: { height: 380 },
   camera: {
     position: 'absolute',
     top: 0,

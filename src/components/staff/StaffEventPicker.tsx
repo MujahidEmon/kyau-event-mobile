@@ -11,6 +11,7 @@ import { Screen } from '@/components/ui/Screen';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/States';
 import { colors, fonts, spacing } from '@/theme';
 import { formatDateTime, statusTone, titleCase } from '@/lib/format';
+import { useFoldableLayout } from '@/foldable/use-foldable-layout';
 import type { EventSummary } from '@/types/api';
 
 interface StaffEventPickerProps {
@@ -30,6 +31,7 @@ export function StaffEventPicker({
 }: StaffEventPickerProps) {
   const router = useRouter();
   const { canAnyForEvent } = useAuth();
+  const { isTwoPane } = useFoldableLayout();
   const eventsQuery = useQuery({
     queryKey: ['events', 'managed', 'staff'],
     queryFn: () => eventsApi.managedEvents({ limit: 100, sort: '-createdAt' }),
@@ -81,12 +83,16 @@ export function StaffEventPicker({
           />
         </Card>
       ) : (
-        <View style={styles.list}>
+        <View style={[styles.list, isTwoPane && styles.listWide]}>
           {events.map((event) => (
             <Pressable
               key={event.id}
               onPress={() => onSelect(event)}
-              style={({ pressed }) => [styles.card, pressed && { transform: [{ scale: 0.985 }] }]}
+              style={({ pressed }) => [
+                styles.card,
+                isTwoPane && styles.cardWide,
+                pressed && { transform: [{ scale: 0.985 }] },
+              ]}
             >
               <View style={styles.cardIcon}>
                 <Ionicons name={icon} size={20} color={colors.brandStrong} />
@@ -136,6 +142,8 @@ const styles = StyleSheet.create({
   topTitle: { fontFamily: fonts.bold, fontSize: 20, fontWeight: '800', color: colors.ink },
   topSub: { fontSize: 11.5, color: colors.ink3, marginTop: 1 },
   list: { gap: spacing.sm },
+  listWide: { flexDirection: 'row', flexWrap: 'wrap' },
+  cardWide: { flexBasis: '48%', flexGrow: 1, minWidth: 0 },
   card: {
     flexDirection: 'row',
     alignItems: 'center',

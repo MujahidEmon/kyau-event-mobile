@@ -9,9 +9,11 @@ import { Screen } from '@/components/ui/Screen';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/States';
 import { colors, fonts, radii, spacing } from '@/theme';
 import { formatDate, titleCase } from '@/lib/format';
+import { useFoldableLayout } from '@/foldable/use-foldable-layout';
 
 export default function CommitteesScreen() {
   const router = useRouter();
+  const { isTwoPane } = useFoldableLayout();
   const committeesQuery = useQuery({
     queryKey: ['committees', 'me'],
     queryFn: () => committeesApi.mine({ limit: 50 }),
@@ -54,12 +56,16 @@ export default function CommitteesScreen() {
           />
         </Card>
       ) : (
-        <View style={styles.list}>
+        <View style={[styles.list, isTwoPane && styles.listWide]}>
           {committees.map((committee: any) => (
             <Pressable
               key={committee.id}
               onPress={() => router.push(`/committee/${committee.id}` as never)}
-              style={({ pressed }) => [styles.card, pressed && { transform: [{ scale: 0.985 }] }]}
+              style={({ pressed }) => [
+                styles.card,
+                isTwoPane && styles.cardWide,
+                pressed && { transform: [{ scale: 0.985 }] },
+              ]}
             >
               <View style={styles.iconWrap}>
                 <Ionicons name="people-circle-outline" size={21} color={colors.brandStrong} />
@@ -116,6 +122,8 @@ const styles = StyleSheet.create({
   topTitle: { fontFamily: fonts.bold, fontSize: 20, fontWeight: '800', color: colors.ink },
   topSub: { fontSize: 11.5, color: colors.ink3, marginTop: 1 },
   list: { gap: spacing.sm },
+  listWide: { flexDirection: 'row', flexWrap: 'wrap' },
+  cardWide: { flexBasis: '48%', flexGrow: 1, minWidth: 0 },
   card: {
     flexDirection: 'row',
     alignItems: 'center',

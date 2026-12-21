@@ -51,11 +51,13 @@ Implemented:
 - Certificate administration: per-event certificate config, eligible roster, single/bulk issue, download/share, revoke with reason, and reissue.
 - Venues & allocations: catalogue list with booking state, allocation queue with approve/reject/cancel, and HOD room request flow.
 - Administration: user directory/search with activate/deactivate, department list with status toggle, and category enable/disable.
+- Foldable & responsive layouts: window size classes (compact/medium/expanded) switch between bottom tabs, navigation rail and two-pane master/detail; two-column event/committee/event-picker grids on unfolded screens; side-by-side scanner + controls layout on wide/flex displays.
+- Premium motion: Reanimated screen fade transitions, staggered event-card entrances, animated radial quick menu, spring press states and haptic feedback on buttons/tabs/quick actions.
 - Brand assets/icons/splash and EAS build profiles (`eas.json`).
 
 Planned next (see the mobile development plan):
-- Phase 2: verify push delivery end-to-end on a development build.
-- Phase 5: foldable hinge/flex-mode extensions and motion polish.
+- Phase 2: verify push delivery end-to-end on a development build (needs EAS/FCM/APNs credentials).
+- Phase 5 follow-up: native Jetpack WindowManager hinge-state module for true flex posture detection in a development build.
 
 ## Push notifications setup
 

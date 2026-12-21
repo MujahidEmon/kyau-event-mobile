@@ -2,12 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Animated,
   Dimensions,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { colors, fonts, radii, shadows } from '@/theme';
 import { chunkPages, visibleQuickActions } from '@/navigation/config';
@@ -45,11 +47,17 @@ export function QuickMenu({ onClose }: QuickMenuProps) {
   const page = pages[pageIndex] ?? [];
 
   const run = (route: string) => {
+    if (Platform.OS !== 'web') {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
     onClose();
     router.push(route as never);
   };
 
   const changePage = (dir: number) => {
+    if (Platform.OS !== 'web') {
+      void Haptics.selectionAsync().catch(() => {});
+    }
     setPageIndex((current) => (current + dir + pages.length) % pages.length);
   };
 

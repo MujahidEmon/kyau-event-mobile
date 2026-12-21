@@ -16,6 +16,8 @@ import { isStaffUser } from '@/permissions';
 import { colors, fonts, radii, spacing } from '@/theme';
 import { formatDate, initials, statusTone, titleCase } from '@/lib/format';
 import { useNow } from '@/hooks/use-now';
+import { useFoldableLayout } from '@/foldable/use-foldable-layout';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import {
   clearRegistrationDraft,
   listRegistrationDrafts,
@@ -59,6 +61,7 @@ export default function HomeScreen() {
   const queryClient = useQueryClient();
   const staff = isStaffUser(me);
   const now = useNow();
+  const { isTwoPane } = useFoldableLayout();
   const [search, setSearch] = useState('');
 
   const draftsQuery = useQuery({
@@ -304,15 +307,20 @@ export default function HomeScreen() {
           />
         </Card>
       ) : (
-        <View style={styles.eventList}>
-          {filteredEvents.map((event) => (
-            <EventCard
+        <View style={[styles.eventList, isTwoPane && styles.eventListWide]}>
+          {filteredEvents.map((event, index) => (
+            <Animated.View
               key={event.id}
-              event={event}
-              now={now}
-              onPress={() => router.push(`/event/${event.id}` as never)}
-              actionLabel={staff ? 'Open' : 'Details'}
-            />
+              entering={FadeInDown.delay(Math.min(index * 55, 330)).duration(340)}
+              style={isTwoPane ? styles.eventCellWide : undefined}
+            >
+              <EventCard
+                event={event}
+                now={now}
+                onPress={() => router.push(`/event/${event.id}` as never)}
+                actionLabel={staff ? 'Open' : 'Details'}
+              />
+            </Animated.View>
           ))}
         </View>
       )}
@@ -483,6 +491,8 @@ const styles = StyleSheet.create({
   sectionSub: { fontSize: 11.5, color: colors.ink3, marginTop: 2 },
   section: { gap: spacing.md },
   eventList: { gap: spacing.md },
+  eventListWide: { flexDirection: 'row', flexWrap: 'wrap' },
+  eventCellWide: { flexBasis: '48%', flexGrow: 1, minWidth: 0 },
   regList: { gap: spacing.sm },
   regCard: {
     padding: spacing.md,

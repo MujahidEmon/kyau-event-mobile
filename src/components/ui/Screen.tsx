@@ -8,6 +8,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { colors, spacing } from '@/theme';
 
 interface ScreenProps {
@@ -29,6 +30,7 @@ export function Screen({
 }: ScreenProps) {
   return (
     <SafeAreaView edges={['top']} style={styles.root}>
+      <Animated.View entering={FadeIn.duration(280)} style={styles.flex}>
       {scroll ? (
         <ScrollView
           style={styles.flex}
@@ -57,6 +59,7 @@ export function Screen({
           {children}
         </View>
       )}
+      </Animated.View>
     </SafeAreaView>
   );
 }

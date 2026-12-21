@@ -1,13 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import {
-  Image,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import { Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -16,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/auth/context';
 import { colors, fonts, shadows } from '@/theme';
 import { getPrimaryTabs, type PrimaryTab } from '@/navigation/config';
+import { useFoldableLayout } from '@/foldable/use-foldable-layout';
 import { QuickMenu } from './QuickMenu';
 
 const LOGO = require('@/assets/images/logo.png');
@@ -95,8 +88,8 @@ export function AppChrome({ children }: { children?: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const isExpanded = width >= 760;
+  const { useRail } = useFoldableLayout();
+  const isExpanded = useRail;
   const [quickPath, setQuickPath] = useState<string | null>(null);
   const quickOpen = quickPath === pathname;
 
@@ -118,6 +111,9 @@ export function AppChrome({ children }: { children?: ReactNode }) {
 
   const handleTab = (tab: PrimaryTab) => {
     setQuickPath(null);
+    if (Platform.OS !== 'web') {
+      void Haptics.selectionAsync().catch(() => {});
+    }
     if (!isTabActive(pathname, tab)) router.replace(tab.route as never);
   };
 
