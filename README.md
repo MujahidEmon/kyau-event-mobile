@@ -57,16 +57,31 @@ Implemented:
 - Premium motion: Reanimated screen fade transitions, staggered event-card entrances, animated radial quick menu, spring press states and haptic feedback on buttons/tabs/quick actions.
 - Brand assets/icons/splash and EAS build profiles (`eas.json`).
 
-Planned next (see the mobile development plan):
-- Phase 2: verify push delivery end-to-end on a development build (needs EAS/FCM/APNs credentials).
-- Build a development client (`npx eas-cli@latest build --profile development --platform android`) to load the local foldable native module and test push notifications on a physical device.
+Planned next (needs your Expo/EAS + Firebase accounts):
+- Create/link the EAS project, configure FCM (Android) and APNs (iOS), then build the development client to verify push delivery and the native foldable module on a device.
 
-## Push notifications setup
+## Push notifications + development build setup
 
-1. Create an Expo/EAS project and set `EXPO_PUBLIC_EAS_PROJECT_ID` (or run `npx eas-cli@latest init`).
-2. Remote push on Android requires a **development build** (not Expo Go): `npx eas-cli@latest build --profile development --platform android`.
-3. Add FCM v1 credentials for Android and APNs key for iOS in EAS.
-4. Backend registers device tokens at `POST /api/v1/notifications/push-tokens` and dispatches through Expo Push Service (optional `EXPO_ACCESS_TOKEN`).
+`expo-dev-client` is already installed. `eas.json` contains `development`, `preview`, and `production` profiles.
+
+1. Log in and link the Expo project:
+   ```bash
+   npx eas-cli@latest login
+   npx eas-cli@latest init
+   ```
+   This writes `extra.eas.projectId` into `app.json`; also set `EXPO_PUBLIC_EAS_PROJECT_ID` in `.env.local` (or EAS environment) to the same id. Push tokens cannot be issued without it.
+2. Firebase/FCM (Android): create a Firebase project, add an Android app with package `bd.edu.kyau.events`, download `google-services.json` into this directory (git-ignored), and configure **FCM V1** credentials in EAS (`npx eas-cli@latest credentials`). iOS (optional): add the iOS app with bundle id `bd.edu.kyau.events` and upload an APNs key in EAS credentials.
+3. Point production/preview builds at the deployed API: replace `https://your-backend.example.com/api/v1` in `eas.json` with the Render/Hosted API URL (e.g. `https://kyau-event-api.onrender.com/api/v1`). `development` has no env override so the Metro dev server reads `.env.local`.
+4. Build and run the Android development client (required for remote push and the native Android foldable module):
+   ```bash
+   npx eas-cli@latest build --profile development --platform android
+   # install the APK on the phone, then:
+   npx expo start --dev-client
+   ```
+5. Verify: sign in, allow notifications, confirm the token appears in backend `push_tokens`, trigger a notification and test tap deep links (`/alerts`, `/event/:id`, `/registration/:id`). Then build production with `npx eas-cli@latest build --profile production --platform android`.
+6. Backend registers tokens at `POST /api/v1/notifications/push-tokens` and dispatches through Expo Push Service (optional `EXPO_ACCESS_TOKEN`).
+
+Expo Go still works for UI development (window-size-class fallback for foldables), but Android remote push and the native hinge module require the development/production build.
 
 ## Project structure
 

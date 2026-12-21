@@ -41,3 +41,7 @@ example
 # generated native folders
 /ios
 /android
+
+# Firebase / Apple service credentials
+google-services.json
+GoogleService-Info.plist
