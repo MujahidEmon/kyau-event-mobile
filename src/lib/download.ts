@@ -3,16 +3,16 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
 /**
- * Write a downloaded PDF into the cache directory and hand it to the system
- * share/preview sheet. File writes use the SDK 58 File/Paths API.
+ * Write downloaded bytes into the cache directory and hand the file to the
+ * system share/preview sheet. Uses the SDK 58 File/Paths API.
  */
-export async function saveAndSharePdf(
+export async function saveAndShareFile(
   bytes: ArrayBuffer,
   filename: string,
-  dialogTitle = 'Share certificate',
+  options: { mimeType: string; dialogTitle?: string; uti?: string },
 ): Promise<void> {
   if (Platform.OS === 'web') {
-    throw new Error('Certificate download is available in the mobile app.');
+    throw new Error('File download is available in the mobile app.');
   }
 
   const file = new File(Paths.cache, filename);
@@ -24,11 +24,35 @@ export async function saveAndSharePdf(
 
   if (await Sharing.isAvailableAsync()) {
     await Sharing.shareAsync(file.uri, {
-      mimeType: 'application/pdf',
-      UTI: 'com.adobe.pdf',
-      dialogTitle,
+      mimeType: options.mimeType,
+      UTI: options.uti,
+      dialogTitle: options.dialogTitle,
     });
   } else {
     await File.preview(file);
   }
+}
+
+export function saveAndSharePdf(
+  bytes: ArrayBuffer,
+  filename: string,
+  dialogTitle = 'Share certificate',
+): Promise<void> {
+  return saveAndShareFile(bytes, filename, {
+    mimeType: 'application/pdf',
+    uti: 'com.adobe.pdf',
+    dialogTitle,
+  });
+}
+
+export function saveAndShareCsv(
+  bytes: ArrayBuffer,
+  filename: string,
+  dialogTitle = 'Export participants CSV',
+): Promise<void> {
+  return saveAndShareFile(bytes, filename, {
+    mimeType: 'text/csv',
+    uti: 'public.comma-separated-values-text',
+    dialogTitle,
+  });
 }

@@ -91,7 +91,7 @@ export const QUICK_ACTIONS: QuickAction[] = [
     label: 'Approvals',
     icon: 'checkmark-done-outline',
     color: colors.accent,
-    route: '/manage?section=approvals',
+    route: '/manage/approvals',
     anyPermissions: ['event:approve', 'event:hod_approve'],
   },
   {
@@ -99,7 +99,7 @@ export const QUICK_ACTIONS: QuickAction[] = [
     label: 'Registrations',
     icon: 'people-outline',
     color: colors.brand,
-    route: '/manage?section=registrations',
+    route: '/manage/registrations',
     anyPermissions: ['registration:read_dept', 'registration:read_assigned', 'registration:approve'],
   },
   {
@@ -107,7 +107,7 @@ export const QUICK_ACTIONS: QuickAction[] = [
     label: 'Payments',
     icon: 'card-outline',
     color: colors.infoInk,
-    route: '/manage?section=payments',
+    route: '/manage/payments',
     anyPermissions: ['payment:read_assigned', 'payment:configure', 'payment:verify'],
   },
   {
@@ -115,7 +115,7 @@ export const QUICK_ACTIONS: QuickAction[] = [
     label: 'Scanner',
     icon: 'scan-outline',
     color: colors.accent,
-    route: '/manage?section=checkin',
+    route: '/manage/checkin',
     anyPermissions: ['attendance:checkin', 'attendance:manual_checkin'],
   },
   {
@@ -123,7 +123,7 @@ export const QUICK_ACTIONS: QuickAction[] = [
     label: 'Reports',
     icon: 'bar-chart-outline',
     color: colors.brand,
-    route: '/manage?section=reports',
+    route: '/manage/reports',
     anyPermissions: ['report:read_assigned', 'report:read_dept', 'report:read_any'],
   },
   {
@@ -139,7 +139,7 @@ export const QUICK_ACTIONS: QuickAction[] = [
     label: 'Committees',
     icon: 'people-circle-outline',
     color: colors.infoInk,
-    route: '/manage?section=committees',
+    route: '/committees',
     anyPermissions: ['committee:read_assigned', 'committee:manage', 'committee:update_own_task'],
   },
   {

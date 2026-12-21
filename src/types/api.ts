@@ -88,6 +88,8 @@ export interface EventSummary {
   description?: string;
   status: string;
   visibility?: string;
+  departmentId?: string | null;
+  categoryId?: string | null;
   venue?: string | null;
   startAt: string;
   endAt: string;
@@ -117,6 +119,25 @@ export interface RegistrationSummary {
   user?: { id: string; fullName: string; email?: string; studentId?: string | null } | null;
   tickets?: { id: string; status: string; issuedAt?: string; usedAt?: string | null; revokedAt?: string | null }[];
   answers?: { formFieldId: string; value?: unknown; valueJson?: unknown; formField?: { label: string; fieldType: string } }[];
+  latestPayment?: {
+    id: string;
+    method?: string | null;
+    amount?: string | number;
+    status?: string;
+    submittedAt?: string;
+    note?: string | null;
+    referenceRaw?: string | null;
+    referenceNormalized?: string | null;
+  } | null;
+}
+
+export interface PaymentReviewItem {
+  id: string;
+  decision: string;
+  reason?: string | null;
+  note?: string | null;
+  createdAt: string;
+  reviewer?: { id: string; fullName?: string | null } | null;
 }
 
 export interface TicketInfo {
@@ -155,19 +176,32 @@ export interface PaymentSubmission {
   amount: string | number;
   method?: string | null;
   reference?: string | null;
+  referenceRaw?: string | null;
+  referenceNormalized?: string | null;
   paymentInfo?: string | null;
   note?: string | null;
+  senderAccount?: string | null;
+  receiverAccount?: string | null;
   status: string;
   submittedAt?: string;
+  reviewedAt?: string;
+  paidAt?: string;
   createdAt?: string;
-  proof?: { id: string; format?: string; purpose?: string; bytes?: number } | null;
+  proof?: { id: string; format?: string; purpose?: string; bytes?: number; isPrivate?: boolean } | null;
   registration?: {
     id: string;
     userId?: string;
     status?: string;
+    paymentStatus?: string;
     eventId?: string;
-    event?: { id: string; title: string; startAt?: string; departmentId?: string } | null;
-    user?: { id: string; fullName: string; email?: string; studentId?: string | null } | null;
+    event?: { id?: string; title: string; startAt?: string; departmentId?: string } | null;
+    user?: {
+      id: string;
+      fullName: string;
+      email?: string;
+      studentId?: string | null;
+      phone?: string | null;
+    } | null;
   } | null;
 }
 

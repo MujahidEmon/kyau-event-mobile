@@ -15,6 +15,7 @@ interface ManageSection {
   icon: keyof typeof Ionicons.glyphMap;
   anyPermissions: string[];
   phase: string;
+  route?: string;
 }
 
 const SECTIONS: ManageSection[] = [
@@ -25,6 +26,7 @@ const SECTIONS: ManageSection[] = [
     icon: 'checkmark-done-outline',
     anyPermissions: ['event:approve', 'event:hod_approve'],
     phase: 'Phase 4',
+    route: '/manage/approvals',
   },
   {
     key: 'registrations',
@@ -33,6 +35,7 @@ const SECTIONS: ManageSection[] = [
     icon: 'people-outline',
     anyPermissions: ['registration:read_dept', 'registration:read_assigned', 'registration:approve'],
     phase: 'Phase 4',
+    route: '/manage/registrations',
   },
   {
     key: 'payments',
@@ -41,6 +44,7 @@ const SECTIONS: ManageSection[] = [
     icon: 'card-outline',
     anyPermissions: ['payment:read_assigned', 'payment:configure', 'payment:verify'],
     phase: 'Phase 4',
+    route: '/manage/payments',
   },
   {
     key: 'checkin',
@@ -49,6 +53,7 @@ const SECTIONS: ManageSection[] = [
     icon: 'scan-outline',
     anyPermissions: ['attendance:checkin', 'attendance:manual_checkin'],
     phase: 'Phase 4',
+    route: '/manage/checkin',
   },
   {
     key: 'reports',
@@ -57,6 +62,7 @@ const SECTIONS: ManageSection[] = [
     icon: 'bar-chart-outline',
     anyPermissions: ['report:read_assigned', 'report:read_dept', 'report:read_any'],
     phase: 'Phase 4',
+    route: '/manage/reports',
   },
   {
     key: 'certificates',
@@ -73,6 +79,7 @@ const SECTIONS: ManageSection[] = [
     icon: 'people-circle-outline',
     anyPermissions: ['committee:read_assigned', 'committee:manage', 'committee:update_own_task'],
     phase: 'Phase 4',
+    route: '/committees',
   },
   {
     key: 'venues',
@@ -102,8 +109,12 @@ export default function ManageScreen() {
   const selected = visibleSections.find((item) => item.key === section) ?? null;
   const isExpanded = width >= 760;
 
-  const openSection = (key: string) => {
-    router.push(`/manage?section=${key}` as never);
+  const openSection = (item: ManageSection) => {
+    if (item.route) {
+      router.push(item.route as never);
+      return;
+    }
+    router.push(`/manage?section=${item.key}` as never);
   };
 
   const closeSection = () => {
@@ -163,7 +174,7 @@ export default function ManageScreen() {
               return (
                 <Pressable
                   key={item.key}
-                  onPress={() => openSection(item.key)}
+                  onPress={() => openSection(item)}
                   style={({ pressed }) => [
                     styles.sectionRow,
                     active && styles.sectionRowActive,
@@ -209,7 +220,7 @@ export default function ManageScreen() {
           {visibleSections.map((item) => (
             <Pressable
               key={item.key}
-              onPress={() => openSection(item.key)}
+              onPress={() => openSection(item)}
               style={({ pressed }) => [styles.gridCard, pressed && { transform: [{ scale: 0.98 }] }]}
             >
               <View style={styles.sectionIcon}>

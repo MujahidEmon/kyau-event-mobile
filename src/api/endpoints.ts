@@ -93,24 +93,46 @@ export const eventsApi = {
     return unwrapList(response);
   },
   async submitEvent(eventId: string): Promise<EventSummary> {
-    const response = await api.post(`/events/${eventId}/submit`);
+    const response = await api.post(`/events/${eventId}/submit`, {});
     return unwrap(response);
   },
-  async hodApprove(eventId: string): Promise<EventSummary> {
-    const response = await api.post(`/events/${eventId}/hod-approve`);
+  async hodApprove(eventId: string, note?: string): Promise<EventSummary> {
+    const response = await api.post(`/events/${eventId}/hod-approve`, note ? { note } : {});
     return unwrap(response);
   },
   async hodReject(eventId: string, reason: string): Promise<EventSummary> {
     const response = await api.post(`/events/${eventId}/hod-reject`, { reason });
     return unwrap(response);
   },
-  async approve(eventId: string): Promise<EventSummary> {
-    const response = await api.post(`/events/${eventId}/approve`);
+  async approve(eventId: string, note?: string): Promise<EventSummary> {
+    const response = await api.post(`/events/${eventId}/approve`, note ? { note } : {});
     return unwrap(response);
   },
   async reject(eventId: string, reason: string): Promise<EventSummary> {
     const response = await api.post(`/events/${eventId}/reject`, { reason });
     return unwrap(response);
+  },
+  async publish(eventId: string): Promise<EventSummary> {
+    const response = await api.post(`/events/${eventId}/publish`, {});
+    return unwrap(response);
+  },
+  async cancel(eventId: string, reason: string): Promise<EventSummary> {
+    const response = await api.post(`/events/${eventId}/cancel`, { reason });
+    return unwrap(response);
+  },
+  async complete(eventId: string): Promise<EventSummary> {
+    const response = await api.post(`/events/${eventId}/complete`, {});
+    return unwrap(response);
+  },
+  async archive(eventId: string): Promise<EventSummary> {
+    const response = await api.post(`/events/${eventId}/archive`, {});
+    return unwrap(response);
+  },
+  async statusHistory(eventId: string, params?: Query): Promise<{ data: any[]; meta: any }> {
+    const response = await api.get(`/events/${eventId}/status-history`, {
+      params: cleanParams(params),
+    });
+    return unwrapList(response);
   },
 };
 
@@ -186,21 +208,25 @@ export const paymentsApi = {
     const response = await api.get(`/payment-submissions/${submissionId}/proof`);
     return unwrap(response);
   },
-  async verify(submissionId: string): Promise<PaymentSubmission> {
-    const response = await api.post(`/payment-submissions/${submissionId}/verify`);
+  async verify(submissionId: string): Promise<any> {
+    const response = await api.post(`/payment-submissions/${submissionId}/verify`, {});
     return unwrap(response);
   },
-  async reject(submissionId: string, reason: string): Promise<PaymentSubmission> {
+  async reject(submissionId: string, reason: string): Promise<any> {
     const response = await api.post(`/payment-submissions/${submissionId}/reject`, { reason });
     return unwrap(response);
   },
-  async requestResubmission(submissionId: string, reason: string): Promise<PaymentSubmission> {
+  async requestResubmission(submissionId: string, reason: string): Promise<any> {
     const response = await api.post(`/payment-submissions/${submissionId}/request-resubmission`, { reason });
     return unwrap(response);
   },
-  async markUnderReview(submissionId: string): Promise<PaymentSubmission> {
-    const response = await api.post(`/payment-submissions/${submissionId}/under-review`);
+  async markUnderReview(submissionId: string): Promise<any> {
+    const response = await api.post(`/payment-submissions/${submissionId}/under-review`, {});
     return unwrap(response);
+  },
+  async listReviews(submissionId: string): Promise<{ data: import('@/types/api').PaymentReviewItem[]; meta: any }> {
+    const response = await api.get(`/payment-submissions/${submissionId}/reviews`);
+    return unwrapList(response);
   },
 };
 
@@ -210,8 +236,13 @@ export const ticketsApi = {
     const response = await api.get(`/registrations/${registrationId}/ticket`);
     return unwrap(response);
   },
-  async sendEmail(registrationId: string): Promise<{ status?: string; lastError?: string | null; queued?: boolean }> {
-    const response = await api.post(`/registrations/${registrationId}/ticket/email`);
+  async sendEmail(registrationId: string): Promise<{
+    queued?: boolean;
+    status?: string | null;
+    lastError?: string | null;
+    providerConfigured?: boolean;
+  }> {
+    const response = await api.post(`/registrations/${registrationId}/ticket/email`, {});
     return unwrap(response);
   },
   async checkIn(eventId: string, token: string): Promise<any> {
@@ -297,5 +328,90 @@ export const attendanceApi = {
   async mine(params?: Query): Promise<{ data: AttendanceRecordSummary[]; meta: any }> {
     const response = await api.get('/attendance/me', { params: cleanParams(params) });
     return unwrapList<AttendanceRecordSummary>(response);
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Reports
+// ---------------------------------------------------------------------------
+
+export const reportsApi = {
+  async eventRegistrationSummary(eventId: string): Promise<any> {
+    const response = await api.get(`/events/${eventId}/reports/summary`);
+    return unwrap(response);
+  },
+  async eventPaymentSummary(eventId: string): Promise<any> {
+    const response = await api.get(`/events/${eventId}/reports/payments`);
+    return unwrap(response);
+  },
+  async eventAttendanceSummary(eventId: string): Promise<any> {
+    const response = await api.get(`/events/${eventId}/reports/attendance`);
+    return unwrap(response);
+  },
+  async eventCommitteeSummary(eventId: string): Promise<any> {
+    const response = await api.get(`/events/${eventId}/reports/committees`);
+    return unwrap(response);
+  },
+  async participants(eventId: string, params?: Query): Promise<{ data: any[]; meta: any }> {
+    const response = await api.get(`/events/${eventId}/reports/participants`, {
+      params: cleanParams(params),
+    });
+    return unwrapList(response);
+  },
+  async exportParticipantsCsv(
+    eventId: string,
+    params?: Query,
+  ): Promise<{ bytes: ArrayBuffer; truncated: boolean; totalRows: number }> {
+    const response = await api.get(`/events/${eventId}/reports/participants.csv`, {
+      params: cleanParams(params),
+      responseType: 'arraybuffer',
+      timeout: 60000,
+    });
+    const headers = response.headers as Record<string, string | undefined>;
+    return {
+      bytes: response.data as ArrayBuffer,
+      truncated: headers['x-export-truncated'] === 'true',
+      totalRows: Number(headers['x-export-total-rows'] ?? 0),
+    };
+  },
+  async institutionSummary(): Promise<any> {
+    const response = await api.get('/reports/institution/summary');
+    return unwrap(response);
+  },
+  async departmentSummary(departmentId: string): Promise<any> {
+    const response = await api.get(`/reports/departments/${departmentId}/summary`);
+    return unwrap(response);
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Committees + tasks
+// ---------------------------------------------------------------------------
+
+export const committeesApi = {
+  async mine(params?: Query): Promise<{ data: any[]; meta: any }> {
+    const response = await api.get('/committees/me', { params: cleanParams(params) });
+    return unwrapList(response);
+  },
+  async detail(committeeId: string): Promise<any> {
+    const response = await api.get(`/committees/${committeeId}`);
+    return unwrap(response);
+  },
+  async forEvent(eventId: string): Promise<{ data: any[]; meta: any }> {
+    const response = await api.get(`/events/${eventId}/committees`);
+    return unwrapList(response);
+  },
+  async tasks(committeeId: string, params?: Query): Promise<{ data: any[]; meta: any }> {
+    const response = await api.get(`/committees/${committeeId}/tasks`, {
+      params: cleanParams(params),
+    });
+    return unwrapList(response);
+  },
+  async updateTask(
+    taskId: string,
+    input: { status?: string; notes?: string | null; title?: string; description?: string | null },
+  ): Promise<any> {
+    const response = await api.patch(`/tasks/${taskId}`, input);
+    return unwrap(response);
   },
 };
