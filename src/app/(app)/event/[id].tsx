@@ -351,7 +351,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 8,
-    backgroundColor: colors.infoWash,
+    backgroundColor: colors.infoWashSolid,
     borderRadius: radii.md,
     padding: spacing.md,
     marginTop: 2,

@@ -647,7 +647,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 18,
     color: colors.ink2,
-    backgroundColor: 'rgba(255,255,255,0.55)',
+    backgroundColor: colors.surface,
     borderRadius: radii.md,
     padding: spacing.md,
     marginTop: 2,

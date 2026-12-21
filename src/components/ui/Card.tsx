@@ -14,6 +14,7 @@ export function Card({ children, style, padded = true, tone = 'default' }: CardP
     <View
       style={[
         styles.card,
+        tone === 'default' && styles.elevated,
         padded && styles.padded,
         tone === 'surface2' && styles.surface2,
         tone === 'brand' && styles.brandTone,
@@ -30,10 +31,22 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radii.lg,
-    ...shadows.card,
   },
+  elevated: { ...shadows.card },
   padded: { padding: spacing.lg },
-  surface2: { backgroundColor: colors.surface2 },
-  brandTone: { backgroundColor: colors.brandWash },
-  infoTone: { backgroundColor: colors.infoWash },
+  surface2: {
+    backgroundColor: colors.surface2,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+  },
+  brandTone: {
+    backgroundColor: colors.brandWashSolid,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.brandBorder,
+  },
+  infoTone: {
+    backgroundColor: colors.infoWashSolid,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.infoBorder,
+  },
 });

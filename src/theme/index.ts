@@ -16,6 +16,8 @@ export const colors = {
   brandStrong: '#0B6C34',
   brandInk: '#083F20',
   brandWash: 'rgba(15, 137, 67, 0.09)',
+  brandWashSolid: '#EAF5EF',
+  brandBorder: '#CFE5D8',
   brandLine: 'rgba(15, 137, 67, 0.26)',
   accent: '#F3742C',
   accentStrong: '#B94C0D',
@@ -29,6 +31,8 @@ export const colors = {
   badWash: 'rgba(175, 52, 32, 0.10)',
   infoInk: '#1E4555',
   infoWash: 'rgba(42, 93, 113, 0.10)',
+  infoWashSolid: '#ECF4F8',
+  infoBorder: '#D5E5EC',
   white: '#FFFFFF',
   black: '#000000',
 } as const;

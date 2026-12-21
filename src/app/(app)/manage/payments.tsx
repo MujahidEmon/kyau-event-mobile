@@ -333,7 +333,7 @@ const styles = StyleSheet.create({
   configItem: {
     flexBasis: '30%',
     flexGrow: 1,
-    backgroundColor: 'rgba(255,255,255,0.62)',
+    backgroundColor: colors.surface,
     borderRadius: radii.sm,
     padding: spacing.sm,
     gap: 2,
