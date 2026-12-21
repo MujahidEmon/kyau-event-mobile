@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { categoriesApi, departmentsApi, usersApi } from '@/api/endpoints';
@@ -8,6 +8,7 @@ import { useAuth } from '@/auth/context';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { Screen } from '@/components/ui/Screen';
 import { EmptyState, ErrorState } from '@/components/ui/States';
 import { SkeletonList } from '@/components/ui/Skeleton';
@@ -21,6 +22,7 @@ type AdminTab = 'users' | 'departments' | 'categories';
 export default function AdminConfigScreen() {
   const queryClient = useQueryClient();
   const toast = useToast();
+  const confirm = useConfirm();
   const { can } = useAuth();
 
   const canReadUsers = can('user:read_dept') || can('user:create');
@@ -67,31 +69,27 @@ export default function AdminConfigScreen() {
   const departments = departmentsQuery.data?.data ?? [];
   const categories = categoriesQuery.data?.data ?? [];
 
-  const toggleUserStatus = (user: any) => {
+  const toggleUserStatus = async (user: any) => {
     const nextStatus = user.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
-    Alert.alert(
-      nextStatus === 'ACTIVE' ? 'Activate user' : 'Deactivate user',
-      `${nextStatus === 'ACTIVE' ? 'Activate' : 'Deactivate'} ${user.fullName}?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: nextStatus === 'ACTIVE' ? 'Activate' : 'Deactivate',
-          style: nextStatus === 'ACTIVE' ? 'default' : 'destructive',
-          onPress: async () => {
-            setProcessingId(user.id);
-            try {
-              await usersApi.updateStatus(user.id, nextStatus);
-              toast.ok(`User ${nextStatus === 'ACTIVE' ? 'activated' : 'deactivated'}.`);
-              void queryClient.invalidateQueries({ queryKey: ['admin-users'] });
-            } catch (error) {
-              toast.error(describeError(error, 'Could not update user status.'));
-            } finally {
-              setProcessingId(null);
-            }
-          },
-        },
-      ],
-    );
+    const activating = nextStatus === 'ACTIVE';
+    const confirmed = await confirm({
+      title: activating ? 'Activate user' : 'Deactivate user',
+      message: `${activating ? 'Activate' : 'Deactivate'} ${user.fullName}?`,
+      confirmLabel: activating ? 'Activate' : 'Deactivate',
+      danger: !activating,
+      icon: activating ? 'checkmark-circle-outline' : 'person-remove-outline',
+    });
+    if (!confirmed) return;
+    setProcessingId(user.id);
+    try {
+      await usersApi.updateStatus(user.id, nextStatus);
+      toast.ok(`User ${activating ? 'activated' : 'deactivated'}.`);
+      void queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+    } catch (error) {
+      toast.error(describeError(error, 'Could not update user status.'));
+    } finally {
+      setProcessingId(null);
+    }
   };
 
   const toggleDepartmentStatus = async (department: any) => {
@@ -250,7 +248,7 @@ export default function AdminConfigScreen() {
                             icon={activeUser ? 'close-circle-outline' : 'checkmark-circle-outline'}
                             loading={busy}
                             disabled={busy}
-                            onPress={() => toggleUserStatus(user)}
+                            onPress={() => void toggleUserStatus(user)}
                             style={styles.actionButton}
                           />
                         ) : null}

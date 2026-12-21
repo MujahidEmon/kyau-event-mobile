@@ -13,6 +13,9 @@ import Animated, {
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
+const PRESS_SPRING = { damping: 14, stiffness: 300, mass: 0.45 };
+const RELEASE_SPRING = { damping: 16, stiffness: 220, mass: 0.55 };
+
 interface PressableScaleProps
   extends Omit<PressableProps, 'style' | 'children'> {
   style?: StyleProp<ViewStyle>;
@@ -38,23 +41,11 @@ export function PressableScale({
       {...rest}
       style={[style, animatedStyle]}
       onPressIn={(event) => {
-        scale.set(
-          withSpring(pressedScale, {
-            damping: 16,
-            stiffness: 320,
-            mass: 0.5,
-          }),
-        );
+        scale.set(withSpring(pressedScale, PRESS_SPRING));
         onPressIn?.(event);
       }}
       onPressOut={(event) => {
-        scale.set(
-          withSpring(1, {
-            damping: 14,
-            stiffness: 260,
-            mass: 0.55,
-          }),
-        );
+        scale.set(withSpring(1, RELEASE_SPRING));
         onPressOut?.(event);
       }}
     >

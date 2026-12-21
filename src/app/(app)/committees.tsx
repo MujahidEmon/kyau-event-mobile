@@ -1,10 +1,11 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { committeesApi } from '@/api/endpoints';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
+import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen } from '@/components/ui/Screen';
 import { EmptyState, ErrorState } from '@/components/ui/States';
 import { SkeletonList } from '@/components/ui/Skeleton';
@@ -55,14 +56,11 @@ export default function CommitteesScreen() {
       ) : (
         <View style={[styles.list, isTwoPane && styles.listWide]}>
           {committees.map((committee: any) => (
-            <Pressable
+            <PressableScale
               key={committee.id}
+              pressedScale={0.985}
               onPress={() => router.push(`/committee/${committee.id}` as never)}
-              style={({ pressed }) => [
-                styles.card,
-                isTwoPane && styles.cardWide,
-                pressed && { transform: [{ scale: 0.985 }] },
-              ]}
+              style={[styles.card, isTwoPane && styles.cardWide]}
             >
               <View style={styles.iconWrap}>
                 <Ionicons name="people-circle-outline" size={21} color={colors.brandStrong} />
@@ -92,7 +90,7 @@ export default function CommitteesScreen() {
                 </View>
               </View>
               <Ionicons name="chevron-forward" size={19} color={colors.ink4} />
-            </Pressable>
+            </PressableScale>
           ))}
         </View>
       )}

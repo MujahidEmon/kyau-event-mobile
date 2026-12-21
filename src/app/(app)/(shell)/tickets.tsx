@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import QRCode from 'react-native-qrcode-svg';
@@ -8,6 +8,7 @@ import { describeError } from '@/api/errors';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen } from '@/components/ui/Screen';
 import { AccessDeniedState, EmptyState, ErrorState } from '@/components/ui/States';
 import { SkeletonQrPanel, SkeletonTickets } from '@/components/ui/Skeleton';
@@ -47,9 +48,14 @@ function TicketPanel({
               : ''}
           </Text>
         </View>
-        <Pressable onPress={onClose} style={styles.closeButton} accessibilityLabel="Close ticket">
+        <PressableScale
+          pressedScale={0.9}
+          onPress={onClose}
+          style={styles.closeButton}
+          accessibilityLabel="Close ticket"
+        >
           <Ionicons name="close" size={18} color={colors.ink2} />
-        </Pressable>
+        </PressableScale>
       </View>
 
       {ticketQuery.isLoading ? (

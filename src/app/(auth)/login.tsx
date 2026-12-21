@@ -18,10 +18,12 @@ import { describeError } from '@/api/errors';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { GlassBackdrop } from '@/components/ui/GlassBackdrop';
+import { PressableScale } from '@/components/ui/PressableScale';
 import { TextField } from '@/components/ui/TextField';
 import { LoadingState } from '@/components/ui/States';
 import { API_BASE_URL, API_URL_CONFIGURED } from '@/config/env';
-import { colors, fonts, radii, spacing } from '@/theme';
+import { DEV_CREDENTIALS, type DevCredential } from '@/config/dev-credentials';
+import { colors, fonts, glass, radii, spacing } from '@/theme';
 
 const LOGO = require('@/assets/images/logo.png');
 
@@ -78,6 +80,21 @@ export default function LoginScreen() {
     }
   };
 
+  const devSignIn = async (credential: DevCredential) => {
+    if (submitting) return;
+    setIdentifier(credential.email);
+    setPassword(credential.password);
+    setError(null);
+    setSubmitting(true);
+    try {
+      await signIn(credential.email, credential.password);
+    } catch (err) {
+      setError(describeError(err, 'Sign in failed. Please try again.'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <SafeAreaView style={styles.root}>
       <GlassBackdrop />
@@ -101,15 +118,15 @@ export default function LoginScreen() {
               <View style={styles.logoTile}>
                 <Image source={LOGO} style={styles.logo} resizeMode="contain" />
               </View>
-              <View>
+              <View style={styles.brandCopy}>
                 <Text style={styles.brandName}>KYAU Events</Text>
                 <Text style={styles.brandSub}>Khwaja Yunus Ali University</Text>
               </View>
             </View>
             <Text style={styles.heroTitle}>Every campus event,{'\n'}one place.</Text>
             <Text style={styles.heroCopy}>
-              Register for events, track manual payments, present your ticket QR and manage
-              duties — all from your phone.
+              Discover events, register, present your ticket QR and keep track of everything
+              happening on campus.
             </Text>
           </LinearGradient>
 
@@ -119,60 +136,112 @@ export default function LoginScreen() {
               <Text style={styles.formSub}>Use your university email or student ID.</Text>
             </View>
 
-          <View style={styles.fields}>
-            <TextField
-              label="Email or student ID"
-              placeholder="you@kyau.edu.bd or DEV-2021001"
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="email-address"
-              textContentType="username"
-              icon="person-outline"
-              value={identifier}
-              onChangeText={setIdentifier}
-              returnKeyType="next"
-            />
-            <TextField
-              label="Password"
-              placeholder="Your password"
-              secureTextEntry
-              textContentType="password"
-              icon="lock-closed-outline"
-              value={password}
-              onChangeText={setPassword}
-              returnKeyType="go"
-              onSubmitEditing={() => void submit()}
-            />
-          </View>
-
-          {error ? (
-            <View style={styles.errorBanner}>
-              <Ionicons name="alert-circle" size={16} color={colors.badInk} />
-              <Text style={styles.errorText}>{error}</Text>
+            <View style={styles.fields}>
+              <TextField
+                label="Email or student ID"
+                placeholder="you@kyau.edu.bd or DEV-2021001"
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="email-address"
+                textContentType="username"
+                icon="person-outline"
+                value={identifier}
+                onChangeText={setIdentifier}
+                returnKeyType="next"
+              />
+              <TextField
+                label="Password"
+                placeholder="Your password"
+                secureTextEntry
+                textContentType="password"
+                icon="lock-closed-outline"
+                value={password}
+                onChangeText={setPassword}
+                returnKeyType="go"
+                onSubmitEditing={() => void submit()}
+              />
             </View>
-          ) : null}
 
-          <Button
-            label={submitting ? 'Signing in…' : 'Sign in'}
-            onPress={() => void submit()}
-            loading={submitting}
-            fullWidth
-            icon="log-in-outline"
-          />
+            {error ? (
+              <View style={styles.errorBanner}>
+                <Ionicons name="alert-circle" size={16} color={colors.badInk} />
+                <Text style={styles.errorText}>{error}</Text>
+              </View>
+            ) : null}
 
-          <View style={styles.footerNote}>
-            <Ionicons name="shield-checkmark-outline" size={14} color={colors.ink3} />
-            <Text style={styles.footerText}>Accounts are provisioned by the university.</Text>
-          </View>
+            <Button
+              label={submitting ? 'Signing in…' : 'Sign in'}
+              onPress={() => void submit()}
+              loading={submitting}
+              fullWidth
+              icon="log-in-outline"
+            />
 
-          {__DEV__ && !API_URL_CONFIGURED ? (
-            <Pressable style={styles.devNote} onPress={() => void reconnect()}>
-              <Text style={styles.devNoteText}>
-                Dev API: {API_BASE_URL} — set EXPO_PUBLIC_API_URL for your device.
-              </Text>
-            </Pressable>
-          ) : null}
+            <View style={styles.footerNote}>
+              <Ionicons name="shield-checkmark-outline" size={14} color={colors.ink3} />
+              <Text style={styles.footerText}>Accounts are provisioned by the university.</Text>
+            </View>
+
+            {__DEV__ && !API_URL_CONFIGURED ? (
+              <Pressable style={styles.devNote} onPress={() => void reconnect()}>
+                <Text style={styles.devNoteText}>
+                  Dev API: {API_BASE_URL} — set EXPO_PUBLIC_API_URL for your device.
+                </Text>
+              </Pressable>
+            ) : null}
           </Card>
+
+          {__DEV__ ? (
+            <Card style={styles.devCard} padded={false}>
+              <View style={styles.devHeader}>
+                <View style={styles.devHeaderIcon}>
+                  <Ionicons name="flask-outline" size={18} color={colors.brandStrong} />
+                </View>
+                <View style={styles.devHeaderCopy}>
+                  <Text style={styles.devTitle}>Dev quick login</Text>
+                  <Text style={styles.devSub}>
+                    Local testing only · tap any role to sign in
+                  </Text>
+                </View>
+              </View>
+              {DEV_CREDENTIALS.map((credential, index) => (
+                <View key={credential.email}>
+                  {index > 0 ? <View style={styles.devDivider} /> : null}
+                  <PressableScale
+                    pressedScale={0.985}
+                    disabled={submitting}
+                    onPress={() => void devSignIn(credential)}
+                    style={styles.devRow}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Sign in as ${credential.role}`}
+                  >
+                    <View style={styles.devRoleIcon}>
+                      <Ionicons name={credential.icon} size={18} color={colors.brandStrong} />
+                    </View>
+                    <View style={styles.devRowBody}>
+                      <View style={styles.devRoleRow}>
+                        <Text style={styles.devRole}>{credential.role}</Text>
+                        <Text style={styles.devName} numberOfLines={1}>
+                          {credential.name}
+                        </Text>
+                      </View>
+                      {credential.note ? (
+                        <Text style={styles.devRoleNote} numberOfLines={1}>
+                          {credential.note}
+                        </Text>
+                      ) : null}
+                      <Text style={styles.devCredLine} numberOfLines={1}>
+                        {credential.email} · {credential.password}
+                      </Text>
+                    </View>
+                    <View style={styles.devGo}>
+                      <Ionicons name="arrow-forward" size={15} color="#FFFFFF" />
+                    </View>
+                  </PressableScale>
+                </View>
+              ))}
+            </Card>
+          ) : null}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -212,7 +281,9 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   content: {
-    padding: spacing.lg,
+    flexGrow: 1,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
     paddingBottom: spacing.xxxl,
     gap: spacing.lg,
   },
@@ -221,7 +292,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.18)',
     padding: spacing.xl,
-    paddingTop: spacing.xxl,
+    paddingTop: spacing.xl,
     overflow: 'hidden',
     gap: spacing.md,
   },
@@ -235,15 +306,16 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(243, 116, 44, 0.22)',
   },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  brandCopy: { flex: 1, minWidth: 0 },
   logoTile: {
-    width: 48,
-    height: 48,
+    width: 46,
+    height: 46,
     borderRadius: 15,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  logo: { width: 36, height: 36 },
+  logo: { width: 34, height: 34 },
   brandName: {
     fontFamily: fonts.bold,
     fontSize: 16,
@@ -257,24 +329,24 @@ const styles = StyleSheet.create({
   },
   heroTitle: {
     fontFamily: fonts.bold,
-    fontSize: 30,
-    lineHeight: 35,
+    fontSize: 28,
+    lineHeight: 33,
     fontWeight: '800',
     letterSpacing: -0.6,
     color: '#FFFFFF',
-    marginTop: spacing.sm,
+    marginTop: spacing.xs,
   },
   heroCopy: {
-    fontSize: 13,
-    lineHeight: 20,
-    color: 'rgba(255,255,255,0.74)',
+    fontSize: 12.5,
+    lineHeight: 19,
+    color: 'rgba(255,255,255,0.76)',
     maxWidth: 320,
   },
-  formCard: { gap: spacing.lg, marginTop: -28 },
+  formCard: { gap: spacing.lg },
   formHeader: { gap: 3 },
   formTitle: {
     fontFamily: fonts.bold,
-    fontSize: 22,
+    fontSize: 21,
     fontWeight: '800',
     color: colors.ink,
     letterSpacing: -0.3,
@@ -299,7 +371,9 @@ const styles = StyleSheet.create({
   footerText: { fontSize: 11.5, color: colors.ink3 },
   devNote: {
     borderRadius: radii.md,
-    backgroundColor: colors.surface2,
+    backgroundColor: glass.surfaceSoft,
+    borderWidth: 1,
+    borderColor: glass.borderMuted,
     padding: spacing.md,
   },
   devNoteText: {
@@ -307,5 +381,81 @@ const styles = StyleSheet.create({
     lineHeight: 15,
     color: colors.ink3,
     textAlign: 'center',
+  },
+  devCard: { gap: 0 },
+  devHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.lg,
+    paddingBottom: spacing.md,
+  },
+  devHeaderIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: glass.brandTint,
+    borderWidth: 1,
+    borderColor: glass.brandBorder,
+  },
+  devHeaderCopy: { flex: 1, minWidth: 0, gap: 2 },
+  devTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 14,
+    fontWeight: '800',
+    color: colors.ink,
+  },
+  devSub: { fontSize: 11, lineHeight: 15.5, color: colors.ink3 },
+  devDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.line,
+    marginHorizontal: spacing.lg,
+  },
+  devRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+  },
+  devRoleIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: glass.brandTint,
+    borderWidth: 1,
+    borderColor: glass.brandBorder,
+  },
+  devRowBody: { flex: 1, minWidth: 0, gap: 2 },
+  devRoleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  devRole: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.ink,
+  },
+  devName: { flex: 1, fontSize: 10.5, color: colors.ink3 },
+  devRoleNote: { fontSize: 10, color: colors.ink3 },
+  devCredLine: {
+    fontFamily: Platform.select({
+      ios: 'Menlo',
+      android: 'monospace',
+      default: 'monospace',
+    }),
+    fontSize: 10,
+    color: colors.brandStrong,
+    marginTop: 2,
+  },
+  devGo: {
+    width: 32,
+    height: 32,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.brandInk,
   },
 });

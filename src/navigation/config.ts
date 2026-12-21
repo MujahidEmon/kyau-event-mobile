@@ -8,11 +8,11 @@ type IconName = keyof typeof Ionicons.glyphMap;
 export const TAB_BAR_HEIGHT = 66;
 
 export interface PrimaryTab {
-  key: 'home' | 'tickets' | 'manage' | 'alerts' | 'profile';
+  key: 'home' | 'events' | 'manage' | 'tickets' | 'profile';
   label: string;
   icon: IconName;
   activeIcon: IconName;
-  route: '/' | '/tickets' | '/manage' | '/alerts' | '/profile';
+  route: '/' | '/events' | '/manage' | '/tickets' | '/profile';
 }
 
 export function getPrimaryTabs(me: Me | null): PrimaryTab[] {
@@ -24,27 +24,26 @@ export function getPrimaryTabs(me: Me | null): PrimaryTab[] {
     activeIcon: 'home',
     route: '/',
   };
-  const second: PrimaryTab = staff
-    ? {
-        key: 'manage',
-        label: 'Manage',
-        icon: 'briefcase-outline',
-        activeIcon: 'briefcase',
-        route: '/manage',
-      }
-    : {
-        key: 'tickets',
-        label: 'Tickets',
-        icon: 'qr-code-outline',
-        activeIcon: 'qr-code',
-        route: '/tickets',
-      };
-  const alerts: PrimaryTab = {
-    key: 'alerts',
-    label: 'Alerts',
-    icon: 'notifications-outline',
-    activeIcon: 'notifications',
-    route: '/alerts',
+  const events: PrimaryTab = {
+    key: 'events',
+    label: 'Events',
+    icon: 'calendar-outline',
+    activeIcon: 'calendar',
+    route: '/events',
+  };
+  const tickets: PrimaryTab = {
+    key: 'tickets',
+    label: 'Tickets',
+    icon: 'qr-code-outline',
+    activeIcon: 'qr-code',
+    route: '/tickets',
+  };
+  const manage: PrimaryTab = {
+    key: 'manage',
+    label: 'Manage',
+    icon: 'briefcase-outline',
+    activeIcon: 'briefcase',
+    route: '/manage',
   };
   const profile: PrimaryTab = {
     key: 'profile',
@@ -53,7 +52,8 @@ export function getPrimaryTabs(me: Me | null): PrimaryTab[] {
     activeIcon: 'person',
     route: '/profile',
   };
-  return [home, second, alerts, profile];
+  // Alerts live in the top-bar bell; the slots are Home + left tab | center | right tab + Profile.
+  return staff ? [home, manage, events, profile] : [home, events, tickets, profile];
 }
 
 export interface QuickAction {
@@ -75,10 +75,10 @@ export const QUICK_ACTIONS: QuickAction[] = [
   },
   {
     key: 'events',
-    label: 'Find events',
-    icon: 'search-outline',
+    label: 'Browse events',
+    icon: 'calendar-outline',
     color: colors.infoInk,
-    route: '/',
+    route: '/events',
   },
   {
     key: 'tickets',

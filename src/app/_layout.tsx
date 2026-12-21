@@ -7,6 +7,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { AuthProvider, useAuth } from '@/auth/context';
+import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
 import { ToastProvider } from '@/components/ui/Toast';
 import { useNotificationDeepLinks } from '@/notifications/push';
 import { createAppQueryClient, useAppStateFocusSync } from '@/query-client';
@@ -45,8 +46,10 @@ export default function RootLayout() {
         <QueryClientProvider client={queryClient}>
           <AuthProvider>
             <ToastProvider>
-              <RootNavigator />
-              <StatusBar style="dark" />
+              <ConfirmProvider>
+                <RootNavigator />
+                <StatusBar style="dark" />
+              </ConfirmProvider>
             </ToastProvider>
           </AuthProvider>
         </QueryClientProvider>

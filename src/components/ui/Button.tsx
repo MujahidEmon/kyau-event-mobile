@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
   Platform,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -12,6 +11,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
+import { PressableScale } from './PressableScale';
 import { brandGradient, colors, fonts, glass, radii, shadows, spacing } from '@/theme';
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -74,7 +74,8 @@ export function Button({
   );
 
   return (
-    <Pressable
+    <PressableScale
+      pressedScale={0.96}
       accessibilityRole="button"
       disabled={isDisabled}
       onPress={() => {
@@ -83,14 +84,13 @@ export function Button({
         }
         onPress?.();
       }}
-      style={({ pressed }) => [
+      style={[
         styles.base,
         { height, borderRadius: size === 'sm' ? radii.sm : radii.md },
         fullWidth && styles.fullWidth,
         variant === 'secondary' && styles.secondary,
         variant === 'danger' && styles.danger,
         variant === 'ghost' && styles.ghost,
-        pressed && !isDisabled && styles.pressed,
         isDisabled && styles.disabled,
         style,
       ]}
@@ -104,7 +104,7 @@ export function Button({
         />
       ) : null}
       <View style={styles.row}>{inner}</View>
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -143,6 +143,5 @@ const styles = StyleSheet.create({
     elevation: 0,
   },
   ghost: { backgroundColor: 'transparent', shadowOpacity: 0, elevation: 0 },
-  pressed: { transform: [{ scale: 0.97 }], opacity: 0.92 },
   disabled: { opacity: 0.55 },
 });

@@ -1,7 +1,8 @@
-import { Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { Badge } from '@/components/ui/Badge';
+import { PressableScale } from '@/components/ui/PressableScale';
 import { colors, fonts, glass, radii, spacing } from '@/theme';
 import { formatCurrency, formatDateTime, statusTone, titleCase } from '@/lib/format';
 import type { EventSummary } from '@/types/api';
@@ -66,10 +67,11 @@ export function EventCard({
   const hostLabel = event.department?.name ?? 'KYAU Events';
 
   return (
-    <Pressable
+    <PressableScale
+      pressedScale={0.985}
       onPress={onPress}
       disabled={!onPress}
-      style={({ pressed }) => [styles.card, pressed && onPress ? styles.cardPressed : null]}
+      style={styles.card}
     >
       <LinearGradient
         colors={coverGradient(event)}
@@ -152,9 +154,10 @@ export function EventCard({
             style={styles.footerBadge}
           />
           {actionLabel ? (
-            <Pressable
+            <PressableScale
+              pressedScale={0.94}
               onPress={onAction ?? onPress}
-              style={({ pressed }) => [styles.action, pressed && { opacity: 0.86 }]}
+              style={styles.action}
             >
               <LinearGradient
                 colors={['#17B978', '#0A9A64', '#087A50']}
@@ -164,11 +167,11 @@ export function EventCard({
               />
               <Text style={styles.actionText}>{actionLabel}</Text>
               <Ionicons name="arrow-forward" size={14} color="#FFFFFF" />
-            </Pressable>
+            </PressableScale>
           ) : null}
         </View>
       </View>
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -190,7 +193,6 @@ const styles = StyleSheet.create({
       default: {},
     }),
   },
-  cardPressed: { transform: [{ scale: 0.985 }], opacity: 0.96 },
   cover: {
     height: 158,
     borderRadius: radii.xl,

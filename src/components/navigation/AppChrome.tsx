@@ -29,7 +29,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import { useAuth } from '@/auth/context';
-import { colors, fonts, glass } from '@/theme';
+import { colors, fonts, glass, spacing } from '@/theme';
 import {
   getPrimaryTabs,
   TAB_BAR_HEIGHT,
@@ -45,6 +45,22 @@ const TAB_ACTIVE = '#0AA06B';
 
 function isTabActive(pathname: string, tab: PrimaryTab): boolean {
   if (tab.route === '/') return pathname === '/' || pathname === '/index';
+  if (tab.route === '/events') {
+    return (
+      pathname === '/events' ||
+      pathname.startsWith('/events/') ||
+      pathname.startsWith('/event/')
+    );
+  }
+  if (tab.route === '/manage') {
+    return (
+      pathname === '/manage' ||
+      pathname.startsWith('/manage/') ||
+      pathname === '/committees' ||
+      pathname.startsWith('/committees/') ||
+      pathname.startsWith('/committee/')
+    );
+  }
   return pathname === tab.route || pathname.startsWith(`${tab.route}/`);
 }
 
@@ -343,7 +359,7 @@ export function AppChrome({ children }: { children?: ReactNode }) {
             styles.fixedBack,
             {
               top: Math.max(insets.top, 0) + 8,
-              left: isExpanded ? 94 : 16,
+              left: isExpanded ? 78 + spacing.lg : spacing.lg,
             },
           ]}
           accessibilityRole="button"
@@ -424,8 +440,8 @@ const styles = StyleSheet.create({
   },
   navWrap: {
     position: 'absolute',
-    left: 12,
-    right: 12,
+    left: spacing.lg,
+    right: spacing.lg,
     paddingTop: 24,
     zIndex: 40,
   },

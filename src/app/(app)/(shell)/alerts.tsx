@@ -1,9 +1,10 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { notificationsApi } from '@/api/endpoints';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { PressableScale } from '@/components/ui/PressableScale';
 import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
 import { EmptyState, ErrorState } from '@/components/ui/States';
@@ -104,14 +105,11 @@ export default function AlertsScreen() {
             };
             const isUnread = !item.readAt;
             return (
-              <Pressable
+              <PressableScale
                 key={item.id}
+                pressedScale={0.985}
                 onPress={() => void markOne(item)}
-                style={({ pressed }) => [
-                  styles.item,
-                  isUnread && styles.itemUnread,
-                  pressed && { opacity: 0.86 },
-                ]}
+                style={[styles.item, isUnread && styles.itemUnread]}
               >
                 <View style={[styles.itemIcon, { backgroundColor: appearance.bg }]}>
                   <Ionicons name={appearance.icon} size={19} color={appearance.ink} />
@@ -129,7 +127,7 @@ export default function AlertsScreen() {
                     {isUnread ? <Badge label="New" tone="brand" /> : null}
                   </View>
                 </View>
-              </Pressable>
+              </PressableScale>
             );
           })}
         </View>

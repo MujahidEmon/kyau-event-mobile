@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,6 +9,7 @@ import { useAuth } from '@/auth/context';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { Screen } from '@/components/ui/Screen';
 import { ErrorState } from '@/components/ui/States';
 import { SkeletonDetail } from '@/components/ui/Skeleton';
@@ -182,6 +183,7 @@ export default function RegistrationDetailScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const toast = useToast();
+  const confirm = useConfirm();
   const { me, can } = useAuth();
   const now = useNow();
   const [downloadingCert, setDownloadingCert] = useState(false);
@@ -313,23 +315,23 @@ export default function RegistrationDetailScreen() {
     }
   };
 
-  const confirmCancel = () => {
-    Alert.alert('Cancel registration', 'Are you sure you want to cancel this registration?', [
-      { text: 'Keep registration', style: 'cancel' },
-      {
-        text: 'Cancel registration',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await registrationsApi.cancel(registration.id);
-            toast.ok('Registration cancelled.');
-            invalidateAll();
-          } catch (error) {
-            toast.error(describeError(error, 'Could not cancel registration.'));
-          }
-        },
-      },
-    ]);
+  const confirmCancel = async () => {
+    const confirmed = await confirm({
+      title: 'Cancel registration',
+      message: 'Are you sure you want to cancel this registration?',
+      confirmLabel: 'Cancel registration',
+      cancelLabel: 'Keep registration',
+      danger: true,
+      icon: 'close-circle-outline',
+    });
+    if (!confirmed) return;
+    try {
+      await registrationsApi.cancel(registration.id);
+      toast.ok('Registration cancelled.');
+      invalidateAll();
+    } catch (error) {
+      toast.error(describeError(error, 'Could not cancel registration.'));
+    }
   };
 
   return (
@@ -524,7 +526,7 @@ export default function RegistrationDetailScreen() {
           variant="danger"
           icon="close-circle-outline"
           fullWidth
-          onPress={confirmCancel}
+          onPress={() => void confirmCancel()}
         />
       ) : null}
     </Screen>

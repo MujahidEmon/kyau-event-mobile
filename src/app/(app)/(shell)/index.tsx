@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,6 +8,7 @@ import { eventsApi, notificationsApi, registrationsApi } from '@/api/endpoints';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
+import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { Screen } from '@/components/ui/Screen';
 import { TextField } from '@/components/ui/TextField';
 import { EmptyState, ErrorState } from '@/components/ui/States';
@@ -59,6 +60,7 @@ function StatCard({
 
 function StaffHomeScreen() {
   const { me, canAny } = useAuth();
+  const confirm = useConfirm();
   const router = useRouter();
   const queryClient = useQueryClient();
   const staff = isStaffUser(me);
@@ -78,19 +80,18 @@ function StaffHomeScreen() {
   });
   const activeDraft = canParticipate ? ((draftsQuery.data ?? [])[0] ?? null) : null;
 
-  const discardDraft = (eventId: string, eventTitle: string) => {
-    Alert.alert('Discard draft', `Discard your saved registration for "${eventTitle}"?`, [
-      { text: 'Keep draft', style: 'cancel' },
-      {
-        text: 'Discard',
-        style: 'destructive',
-        onPress: async () => {
-          if (!me?.id) return;
-          await clearRegistrationDraft(me.id, eventId);
-          void queryClient.invalidateQueries({ queryKey: ['registration-drafts', me.id] });
-        },
-      },
-    ]);
+  const discardDraft = async (eventId: string, eventTitle: string) => {
+    const confirmed = await confirm({
+      title: 'Discard draft',
+      message: `Discard your saved registration for "${eventTitle}"?`,
+      confirmLabel: 'Discard',
+      cancelLabel: 'Keep draft',
+      danger: true,
+      icon: 'trash-outline',
+    });
+    if (!confirmed || !me?.id) return;
+    await clearRegistrationDraft(me.id, eventId);
+    void queryClient.invalidateQueries({ queryKey: ['registration-drafts', me.id] });
   };
 
   const dashboardQuery = useQuery({
@@ -201,7 +202,7 @@ function StaffHomeScreen() {
               label="Discard"
               variant="ghost"
               size="sm"
-              onPress={() => discardDraft(activeDraft.eventId, activeDraft.eventTitle)}
+              onPress={() => void discardDraft(activeDraft.eventId, activeDraft.eventTitle)}
             />
           </View>
         </Card>

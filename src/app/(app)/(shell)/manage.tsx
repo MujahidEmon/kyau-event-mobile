@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/auth/context';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen } from '@/components/ui/Screen';
 import { EmptyState } from '@/components/ui/States';
 import { colors, fonts, glass, radii, spacing } from '@/theme';
@@ -176,17 +177,14 @@ export default function ManageScreen() {
             {visibleSections.map((item) => {
               const active = selected?.key === item.key;
               return (
-                <Pressable
+                <PressableScale
                   key={item.key}
+                  pressedScale={0.985}
                   onPress={() => setSelectedKey(item.key)}
                   accessibilityRole="button"
                   accessibilityLabel={item.title}
                   accessibilityState={{ selected: active }}
-                  style={({ pressed }) => [
-                    styles.sectionRow,
-                    active && styles.sectionRowActive,
-                    pressed && { opacity: 0.85 },
-                  ]}
+                  style={[styles.sectionRow, active && styles.sectionRowActive]}
                 >
                   <View style={[styles.sectionIcon, active && styles.sectionIconActive]}>
                     <Ionicons
@@ -204,7 +202,7 @@ export default function ManageScreen() {
                     </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={17} color={colors.ink4} />
-                </Pressable>
+                </PressableScale>
               );
             })}
           </View>
@@ -229,15 +227,13 @@ export default function ManageScreen() {
       ) : (
         <View style={styles.grid}>
           {visibleSections.map((item) => (
-            <Pressable
+            <PressableScale
               key={item.key}
+              pressedScale={0.975}
               onPress={() => openSection(item)}
               accessibilityRole="button"
               accessibilityLabel={item.title}
-              style={({ pressed }) => [
-                styles.gridCard,
-                pressed && { transform: [{ scale: 0.98 }] },
-              ]}
+              style={styles.gridCard}
             >
               <View style={styles.gridTop}>
                 <View style={styles.sectionIcon}>
@@ -249,7 +245,7 @@ export default function ManageScreen() {
               <Text style={styles.gridDesc} numberOfLines={3}>
                 {item.description}
               </Text>
-            </Pressable>
+            </PressableScale>
           ))}
         </View>
       )}

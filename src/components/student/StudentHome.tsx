@@ -1,9 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
-  Alert,
   Image,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -19,6 +17,8 @@ import { useAuth } from '@/auth/context';
 import { eventsApi, notificationsApi, registrationsApi } from '@/api/endpoints';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { useConfirm } from '@/components/ui/ConfirmDialog';
+import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen } from '@/components/ui/Screen';
 import { EmptyState, ErrorState } from '@/components/ui/States';
 import { SkeletonEventCards } from '@/components/ui/Skeleton';
@@ -65,10 +65,7 @@ function UpcomingPass({
       : titleCase(registration.status);
 
   return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [styles.passWrap, pressed && styles.pressed]}
-    >
+    <PressableScale pressedScale={0.985} onPress={onPress} style={styles.passWrap}>
       <LinearGradient
         colors={['#0D5C31', '#083F20', '#052A16']}
         start={{ x: 0, y: 0 }}
@@ -125,7 +122,7 @@ function UpcomingPass({
           </View>
         </View>
       </LinearGradient>
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -151,10 +148,7 @@ function FeaturedEventCard({
   const venue = event.venueRef?.name ?? event.venue ?? 'Venue to be announced';
 
   return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [styles.featuredWrap, pressed && styles.pressed]}
-    >
+    <PressableScale pressedScale={0.985} onPress={onPress} style={styles.featuredWrap}>
       <LinearGradient
         colors={coverGradient(event)}
         start={{ x: 0, y: 0 }}
@@ -226,12 +220,13 @@ function FeaturedEventCard({
           </View>
         </View>
       </LinearGradient>
-    </Pressable>
+    </PressableScale>
   );
 }
 
 export function StudentHome() {
   const { me, canAny } = useAuth();
+  const confirm = useConfirm();
   const router = useRouter();
   const queryClient = useQueryClient();
   const now = useNow();
@@ -327,19 +322,18 @@ export function StudentHome() {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
-  const discardDraft = (eventId: string, eventTitle: string) => {
-    Alert.alert('Discard draft', `Discard your saved registration for "${eventTitle}"?`, [
-      { text: 'Keep draft', style: 'cancel' },
-      {
-        text: 'Discard',
-        style: 'destructive',
-        onPress: async () => {
-          if (!me?.id) return;
-          await clearRegistrationDraft(me.id, eventId);
-          void queryClient.invalidateQueries({ queryKey: ['registration-drafts', me.id] });
-        },
-      },
-    ]);
+  const discardDraft = async (eventId: string, eventTitle: string) => {
+    const confirmed = await confirm({
+      title: 'Discard draft',
+      message: `Discard your saved registration for "${eventTitle}"?`,
+      confirmLabel: 'Discard',
+      cancelLabel: 'Keep draft',
+      danger: true,
+      icon: 'trash-outline',
+    });
+    if (!confirmed || !me?.id) return;
+    await clearRegistrationDraft(me.id, eventId);
+    void queryClient.invalidateQueries({ queryKey: ['registration-drafts', me.id] });
   };
 
   const refresh = () => {
@@ -369,7 +363,8 @@ export function StudentHome() {
           <Text style={styles.headerSub}>Discover what’s happening around campus.</Text>
         </View>
         <View style={styles.headerActions}>
-          <Pressable
+          <PressableScale
+            pressedScale={0.92}
             onPress={() => router.push('/alerts')}
             style={styles.glassButton}
             accessibilityRole="button"
@@ -377,15 +372,16 @@ export function StudentHome() {
           >
             <Ionicons name="notifications-outline" size={20} color={colors.ink} />
             {unread > 0 ? <View style={styles.unreadDot} /> : null}
-          </Pressable>
-          <Pressable
+          </PressableScale>
+          <PressableScale
+            pressedScale={0.92}
             onPress={() => router.push('/profile')}
             style={styles.avatar}
             accessibilityRole="button"
             accessibilityLabel="Profile"
           >
             <Text style={styles.avatarText}>{initials(me?.fullName)}</Text>
-          </Pressable>
+          </PressableScale>
         </View>
       </View>
 
@@ -401,14 +397,15 @@ export function StudentHome() {
           returnKeyType="search"
         />
         {search ? (
-          <Pressable
+          <PressableScale
+            pressedScale={0.88}
             onPress={() => setSearch('')}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel="Clear search"
           >
             <Ionicons name="close-circle" size={19} color={colors.ink4} />
-          </Pressable>
+          </PressableScale>
         ) : null}
       </View>
 
@@ -422,8 +419,9 @@ export function StudentHome() {
           {['All', ...categories].map((name) => {
             const active = category === name;
             return (
-              <Pressable
+              <PressableScale
                 key={name}
+                pressedScale={0.94}
                 onPress={() => setCategory(name)}
                 style={[styles.categoryChip, active && styles.categoryChipActive]}
                 accessibilityRole="button"
@@ -432,7 +430,7 @@ export function StudentHome() {
                 <Text style={[styles.categoryChipText, active && styles.categoryChipTextActive]}>
                   {name}
                 </Text>
-              </Pressable>
+              </PressableScale>
             );
           })}
         </ScrollView>
@@ -462,7 +460,7 @@ export function StudentHome() {
               label="Discard"
               variant="ghost"
               size="sm"
-              onPress={() => discardDraft(activeDraft.eventId, activeDraft.eventTitle)}
+              onPress={() => void discardDraft(activeDraft.eventId, activeDraft.eventTitle)}
             />
           </View>
         </Card>
@@ -680,7 +678,6 @@ const styles = StyleSheet.create({
   draftTitle: { fontFamily: fonts.bold, fontSize: 13.5, fontWeight: '800', color: colors.ink },
   draftSub: { fontSize: 11.5, lineHeight: 16.5, color: colors.ink2 },
   draftActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm },
-  pressed: { transform: [{ scale: 0.988 }], opacity: 0.96 },
 
   passWrap: {
     borderRadius: radii.xxl,

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,6 +9,7 @@ import { useAuth } from '@/auth/context';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { ReasonModal } from '@/components/ui/ReasonModal';
 import { Screen } from '@/components/ui/Screen';
 import { AccessDeniedState, EmptyState, ErrorState } from '@/components/ui/States';
@@ -23,6 +24,7 @@ export default function ManageVenuesScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const toast = useToast();
+  const confirm = useConfirm();
   const { can } = useAuth();
 
   const canApprove = can('venue:approve');
@@ -89,26 +91,26 @@ export default function ManageVenuesScreen() {
     }
   };
 
-  const cancelAllocation = (allocation: any) => {
-    Alert.alert('Cancel allocation', 'Cancel this venue allocation request?', [
-      { text: 'Keep', style: 'cancel' },
-      {
-        text: 'Cancel allocation',
-        style: 'destructive',
-        onPress: async () => {
-          setProcessingId(allocation.id);
-          try {
-            await venuesApi.cancelAllocation(allocation.id);
-            toast.ok('Venue allocation cancelled.');
-            invalidate();
-          } catch (error) {
-            toast.error(describeError(error, 'Could not cancel the allocation.'));
-          } finally {
-            setProcessingId(null);
-          }
-        },
-      },
-    ]);
+  const cancelAllocation = async (allocation: any) => {
+    const confirmed = await confirm({
+      title: 'Cancel allocation',
+      message: 'Cancel this venue allocation request?',
+      confirmLabel: 'Cancel allocation',
+      cancelLabel: 'Keep',
+      danger: true,
+      icon: 'close-circle-outline',
+    });
+    if (!confirmed) return;
+    setProcessingId(allocation.id);
+    try {
+      await venuesApi.cancelAllocation(allocation.id);
+      toast.ok('Venue allocation cancelled.');
+      invalidate();
+    } catch (error) {
+      toast.error(describeError(error, 'Could not cancel the allocation.'));
+    } finally {
+      setProcessingId(null);
+    }
   };
 
   if (!canAccessVenues) {
@@ -248,7 +250,7 @@ export default function ManageVenuesScreen() {
                           size="sm"
                           icon="close-outline"
                           disabled={busy}
-                          onPress={() => cancelAllocation(allocation)}
+                          onPress={() => void cancelAllocation(allocation)}
                         />
                       ) : null}
                       {pending && canApprove ? (

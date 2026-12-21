@@ -1,4 +1,4 @@
-import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -6,6 +6,8 @@ import { useAuth } from '@/auth/context';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { Screen } from '@/components/ui/Screen';
 import { useToast } from '@/components/ui/Toast';
 import { API_BASE_URL, API_URL_CONFIGURED } from '@/config/env';
@@ -17,6 +19,7 @@ const LOGO = require('@/assets/images/logo.png');
 
 export default function ProfileScreen() {
   const { me, signOut, refreshMe, canAny } = useAuth();
+  const confirm = useConfirm();
   const router = useRouter();
   const toast = useToast();
   const pushRegistered = Boolean(getCurrentPushToken());
@@ -26,15 +29,16 @@ export default function ProfileScreen() {
     'payment:submit_self',
   ]);
 
-  const confirmSignOut = () => {
-    Alert.alert('Sign out', 'Sign out of KYAU Events on this device?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Sign out',
-        style: 'destructive',
-        onPress: () => void signOut(),
-      },
-    ]);
+  const confirmSignOut = async () => {
+    const confirmed = await confirm({
+      title: 'Sign out',
+      message: 'Sign out of KYAU Events on this device?',
+      confirmLabel: 'Sign out',
+      cancelLabel: 'Cancel',
+      danger: true,
+      icon: 'log-out-outline',
+    });
+    if (confirmed) await signOut();
   };
 
   const refresh = async () => {
@@ -123,7 +127,7 @@ export default function ProfileScreen() {
       <Card style={styles.menuCard} padded={false}>
         {canViewAttendance ? (
           <>
-            <Pressable style={styles.actionRow} onPress={() => router.push('/attendance')}>
+            <PressableScale pressedScale={0.985} style={styles.actionRow} onPress={() => router.push('/attendance')}>
               <View style={styles.menuIcon}>
                 <Ionicons name="checkmark-done-outline" size={18} color={colors.brandStrong} />
               </View>
@@ -132,11 +136,11 @@ export default function ProfileScreen() {
                 <Text style={styles.menuSub}>Events you checked in to.</Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={colors.ink4} />
-            </Pressable>
+            </PressableScale>
             <View style={styles.divider} />
           </>
         ) : null}
-        <Pressable style={styles.actionRow} onPress={() => void refresh()}>
+        <PressableScale pressedScale={0.985} style={styles.actionRow} onPress={() => void refresh()}>
           <View style={styles.menuIcon}>
             <Ionicons name="refresh-outline" size={18} color={colors.brandStrong} />
           </View>
@@ -145,7 +149,7 @@ export default function ProfileScreen() {
             <Text style={styles.menuSub}>Re-read your roles and scopes from the server.</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.ink4} />
-        </Pressable>
+        </PressableScale>
         <View style={styles.divider} />
         <View style={styles.actionRow}>
           <View style={styles.menuIcon}>
@@ -171,7 +175,7 @@ export default function ProfileScreen() {
         variant="danger"
         icon="log-out-outline"
         fullWidth
-        onPress={confirmSignOut}
+        onPress={() => void confirmSignOut()}
       />
       <Text style={styles.version}>KYAU Events Mobile</Text>
     </Screen>
