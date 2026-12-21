@@ -53,6 +53,7 @@ Implemented:
 - Administration: user directory/search with activate/deactivate, department list with status toggle, and category enable/disable.
 - Foldable & responsive layouts: window size classes (compact/medium/expanded) switch between bottom tabs, navigation rail and two-pane master/detail; two-column event/committee/event-picker grids on unfolded screens; side-by-side scanner + controls layout on wide/flex displays.
 - Native foldable bridge (`modules/foldable`): Android Jetpack WindowManager module exposes hinge bounds/ratio, fold state (FLAT/HALF_OPENED) and orientation; the scanner switches to a hinged split layout (row for vertical hinge, top/bottom for horizontal flex mode). Gracefully falls back to window-size classes in Expo Go.
+- Navigation matched to the appnav reference: full-width bottom tab bar with top-edge active indicator, raised center app-logo FAB with white ring and logo↔X morph, blurred/dimmed backdrop (`expo-blur`), five-slot radial quick-action arc with dark label pills and 2-line labels, dark pill pager with animated active dot and prev/next arrows. Microinteractions include spring press scaling, staggered arc entrances, direction-aware page slide/scale, dot spring transitions, tab icon/indicator springs, and haptics.
 - Premium motion: Reanimated screen fade transitions, staggered event-card entrances, animated radial quick menu, spring press states and haptic feedback on buttons/tabs/quick actions.
 - Brand assets/icons/splash and EAS build profiles (`eas.json`).
 

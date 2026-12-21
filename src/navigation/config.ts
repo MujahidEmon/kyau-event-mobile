@@ -5,6 +5,8 @@ import { isStaffUser } from '@/permissions';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
+export const TAB_BAR_HEIGHT = 72;
+
 export interface PrimaryTab {
   key: 'home' | 'tickets' | 'manage' | 'alerts' | 'profile';
   label: string;

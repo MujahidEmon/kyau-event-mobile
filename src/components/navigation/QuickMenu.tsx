@@ -1,152 +1,343 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ComponentRef, type RefObject } from 'react';
 import {
-  Animated,
-  Dimensions,
   Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { colors, fonts, radii, shadows } from '@/theme';
-import { chunkPages, visibleQuickActions } from '@/navigation/config';
+import Animated, {
+  Easing,
+  Extrapolation,
+  interpolate,
+  interpolateColor,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
+import { fonts, radii, shadows } from '@/theme';
+import { chunkPages, visibleQuickActions, type QuickAction } from '@/navigation/config';
 import { useAuth } from '@/auth/context';
+import { PressableScale } from '@/components/ui/PressableScale';
 
 interface QuickMenuProps {
+  open: boolean;
   onClose: () => void;
+  onClosed: () => void;
+  blurTargetRef: RefObject<ComponentRef<typeof View> | null>;
+  bottomOffset: number;
 }
 
-const POSITIONS = [
-  { left: '12%' as const, bottom: 52 },
-  { left: '26%' as const, bottom: 152 },
-  { left: '50%' as const, bottom: 202 },
-  { left: '74%' as const, bottom: 152 },
-  { left: '88%' as const, bottom: 52 },
-];
+const NAV_ACCENT = '#0BC49A';
 
-export function QuickMenu({ onClose }: QuickMenuProps) {
+// Circle centers in px above the top of the tab bar, matched to the reference arc.
+const POSITIONS = [
+  { left: '14%', bottom: -6 },
+  { left: '26%', bottom: 74 },
+  { left: '50%', bottom: 103 },
+  { left: '74%', bottom: 74 },
+  { left: '86%', bottom: -6 },
+] as const;
+
+const SPRING_PAGE = { damping: 18, stiffness: 190, mass: 0.75 };
+const SPRING_DOT = { damping: 16, stiffness: 230, mass: 0.55 };
+
+export function QuickMenu({
+  open,
+  onClose,
+  onClosed,
+  blurTargetRef,
+  bottomOffset,
+}: QuickMenuProps) {
   const { canAny } = useAuth();
   const actions = useMemo(() => visibleQuickActions(canAny), [canAny]);
   const pages = useMemo(() => chunkPages(actions, 5), [actions]);
+  const { width: windowWidth } = useWindowDimensions();
   const [pageIndex, setPageIndex] = useState(0);
-  const [progress] = useState(() => new Animated.Value(0));
+  const progress = useSharedValue(0);
+  const pagePos = useSharedValue(0);
 
   useEffect(() => {
-    Animated.spring(progress, {
-      toValue: 1,
-      damping: 18,
-      stiffness: 170,
-      mass: 0.8,
-      useNativeDriver: true,
-    }).start();
-  }, [progress]);
+    if (open) {
+      progress.set(
+        withSpring(1, {
+          damping: 20,
+          stiffness: 190,
+          mass: 0.75,
+        }),
+      );
+      return;
+    }
+    progress.set(
+      withTiming(0, {
+        duration: 190,
+        easing: Easing.in(Easing.cubic),
+      }),
+    );
+    const timer = setTimeout(onClosed, 220);
+    return () => clearTimeout(timer);
+  }, [open, onClosed, progress]);
 
-  const page = pages[pageIndex] ?? [];
+  const backdropStyle = useAnimatedStyle(() => ({
+    opacity: progress.get(),
+  }));
 
-  const run = (route: string) => {
+  const pagerStyle = useAnimatedStyle(() => {
+    const value = progress.get();
+    return {
+      opacity: value,
+      transform: [
+        {
+          translateY: interpolate(value, [0, 1], [16, 0], Extrapolation.CLAMP),
+        },
+        {
+          scale: interpolate(value, [0, 0.7, 1], [0.82, 1.04, 1], Extrapolation.CLAMP),
+        },
+      ],
+    };
+  });
+
+  const arcWidth = Math.min(windowWidth, 420);
+
+  const run = (action: QuickAction) => {
     if (Platform.OS !== 'web') {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
     onClose();
-    router.push(route as never);
+    router.push(action.route as never);
   };
 
   const changePage = (dir: number) => {
+    if (pages.length <= 1) return;
     if (Platform.OS !== 'web') {
       void Haptics.selectionAsync().catch(() => {});
     }
-    setPageIndex((current) => (current + dir + pages.length) % pages.length);
+    const next = (pageIndex + dir + pages.length) % pages.length;
+    if (dir > 0 && pageIndex === pages.length - 1) {
+      pagePos.set(-1);
+    } else if (dir < 0 && pageIndex === 0) {
+      pagePos.set(pages.length);
+    }
+    setPageIndex(next);
+    pagePos.set(withSpring(next, SPRING_PAGE));
   };
 
   return (
     <View style={styles.layer} pointerEvents="box-none">
-      <Animated.View style={[StyleSheet.absoluteFill, { opacity: progress }]}>
-        <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close quick menu" />
+      <Animated.View style={[StyleSheet.absoluteFill, backdropStyle]}>
+        <BlurView
+          blurTarget={blurTargetRef}
+          blurMethod="dimezisBlurView"
+          intensity={55}
+          tint="dark"
+          style={StyleSheet.absoluteFill}
+        />
+        <Pressable
+          style={styles.scrim}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Close quick menu"
+        />
       </Animated.View>
 
-      <View style={styles.arc} pointerEvents="box-none">
-        {page.map((action, index) => {
-          const position = POSITIONS[index] ?? POSITIONS[POSITIONS.length - 1];
-          const delay = index * 45;
-          const animatedStyle = {
-            opacity: progress,
-            transform: [
-              {
-                translateY: progress.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [26 + delay * 0.1, 0],
-                }),
-              },
-              {
-                scale: progress.interpolate({
-                  inputRange: [0, 0.7, 1],
-                  outputRange: [0.45, 1.06, 1],
-                }),
-              },
-            ],
-          };
-
-          return (
-            <Animated.View
-              key={action.key}
-              style={[styles.actionWrap, position, animatedStyle]}
-            >
-              <Pressable
-                style={({ pressed }) => [styles.action, pressed && styles.actionPressed]}
-                onPress={() => run(action.route)}
-                accessibilityRole="button"
-                accessibilityLabel={action.label}
-              >
-                <View style={styles.circle}>
-                  <Ionicons name={action.icon} size={23} color={action.color} />
-                </View>
-                <View style={styles.labelPill}>
-                  <Text style={styles.label} numberOfLines={1}>
-                    {action.label}
-                  </Text>
-                </View>
-              </Pressable>
-            </Animated.View>
-          );
-        })}
+      <View
+        pointerEvents="box-none"
+        style={[
+          styles.arc,
+          {
+            bottom: bottomOffset,
+            width: arcWidth,
+            marginLeft: -arcWidth / 2,
+          },
+        ]}
+      >
+        {pages.map((page, pageIdx) => (
+          <QuickPage
+            key={pageIdx}
+            index={pageIdx}
+            page={page}
+            active={pageIdx === pageIndex}
+            progress={progress}
+            pagePos={pagePos}
+            onAction={run}
+          />
+        ))}
       </View>
 
-      {pages.length > 1 ? (
-        <Animated.View style={[styles.pager, { opacity: progress }]}>
-          <Pressable
-            style={styles.pagerBtn}
-            onPress={() => changePage(-1)}
-            accessibilityRole="button"
-            accessibilityLabel="Previous quick actions"
-          >
-            <Ionicons name="chevron-back" size={16} color="rgba(255,255,255,0.8)" />
-          </Pressable>
-          <View style={styles.dots}>
-            {pages.map((_, index) => (
-              <View
-                key={index}
-                style={[styles.dot, index === pageIndex && styles.dotActive]}
-              />
-            ))}
-          </View>
-          <Pressable
-            style={styles.pagerBtn}
-            onPress={() => changePage(1)}
-            accessibilityRole="button"
-            accessibilityLabel="Next quick actions"
-          >
-            <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.8)" />
-          </Pressable>
-        </Animated.View>
-      ) : null}
+      <Animated.View
+        style={[styles.pager, { bottom: bottomOffset + 42 }, pagerStyle]}
+      >
+        <PressableScale
+          pressedScale={0.8}
+          onPress={() => changePage(-1)}
+          style={[styles.pagerBtn, pages.length <= 1 && styles.pagerBtnMuted]}
+          accessibilityRole="button"
+          accessibilityLabel="Previous quick actions"
+          accessibilityState={{ disabled: pages.length <= 1 }}
+        >
+          <Ionicons name="chevron-back" size={17} color="#FFFFFF" />
+        </PressableScale>
+        <View style={styles.dots}>
+          {pages.map((_, index) => (
+            <PagerDot key={index} active={index === pageIndex} />
+          ))}
+        </View>
+        <PressableScale
+          pressedScale={0.8}
+          onPress={() => changePage(1)}
+          style={[styles.pagerBtn, pages.length <= 1 && styles.pagerBtnMuted]}
+          accessibilityRole="button"
+          accessibilityLabel="Next quick actions"
+          accessibilityState={{ disabled: pages.length <= 1 }}
+        >
+          <Ionicons name="chevron-forward" size={17} color="#FFFFFF" />
+        </PressableScale>
+      </Animated.View>
     </View>
   );
 }
 
-const ARC_WIDTH = Math.min(360, Dimensions.get('window').width);
+function QuickPage({
+  index,
+  page,
+  active,
+  progress,
+  pagePos,
+  onAction,
+}: {
+  index: number;
+  page: QuickAction[];
+  active: boolean;
+  progress: SharedValue<number>;
+  pagePos: SharedValue<number>;
+  onAction: (action: QuickAction) => void;
+}) {
+  const pageStyle = useAnimatedStyle(() => {
+    const delta = index - pagePos.get();
+    const distance = Math.abs(delta);
+    return {
+      opacity:
+        progress.get() *
+        interpolate(distance, [0, 0.25, 1], [1, 0.35, 0], Extrapolation.CLAMP),
+      transform: [
+        { translateX: delta * 54 },
+        {
+          scale: interpolate(distance, [0, 1], [1, 0.86], Extrapolation.CLAMP),
+        },
+      ],
+    };
+  });
+
+  return (
+    <Animated.View
+      pointerEvents={active ? 'box-none' : 'none'}
+      style={[StyleSheet.absoluteFill, pageStyle]}
+    >
+      {page.map((action, itemIndex) => (
+        <QuickActionItem
+          key={action.key}
+          action={action}
+          index={itemIndex}
+          progress={progress}
+          onAction={onAction}
+        />
+      ))}
+    </Animated.View>
+  );
+}
+
+function QuickActionItem({
+  action,
+  index,
+  progress,
+  onAction,
+}: {
+  action: QuickAction;
+  index: number;
+  progress: SharedValue<number>;
+  onAction: (action: QuickAction) => void;
+}) {
+  const entryStyle = useAnimatedStyle(() => {
+    const start = index * 0.06;
+    const local = interpolate(
+      progress.get(),
+      [start, Math.min(1, start + 0.55)],
+      [0, 1],
+      Extrapolation.CLAMP,
+    );
+    return {
+      opacity: local,
+      transform: [
+        {
+          translateY: interpolate(local, [0, 1], [28, 0], Extrapolation.CLAMP),
+        },
+        {
+          scale: interpolate(
+            local,
+            [0, 0.72, 1],
+            [0.35, 1.07, 1],
+            Extrapolation.CLAMP,
+          ),
+        },
+      ],
+    };
+  });
+
+  const position = POSITIONS[index] ?? POSITIONS[POSITIONS.length - 1];
+
+  return (
+    <Animated.View
+      pointerEvents="box-none"
+      style={[styles.actionWrap, position, entryStyle]}
+    >
+      <PressableScale
+        pressedScale={0.9}
+        onPress={() => onAction(action)}
+        style={styles.action}
+        accessibilityRole="button"
+        accessibilityLabel={action.label}
+      >
+        <View style={styles.circle}>
+          <Ionicons name={action.icon} size={25} color={action.color} />
+        </View>
+        <View style={styles.labelPill}>
+          <Text style={styles.label} numberOfLines={2}>
+            {action.label}
+          </Text>
+        </View>
+      </PressableScale>
+    </Animated.View>
+  );
+}
+
+function PagerDot({ active }: { active: boolean }) {
+  const activeAnim = useSharedValue(active ? 1 : 0);
+
+  useEffect(() => {
+    activeAnim.set(withSpring(active ? 1 : 0, SPRING_DOT));
+  }, [active, activeAnim]);
+
+  const dotStyle = useAnimatedStyle(() => {
+    const value = activeAnim.get();
+    return {
+      width: interpolate(value, [0, 1], [5, 16], Extrapolation.CLAMP),
+      backgroundColor: interpolateColor(
+        value,
+        [0, 1],
+        ['rgba(255,255,255,0.34)', NAV_ACCENT],
+      ),
+    };
+  });
+
+  return <Animated.View style={[styles.dot, dotStyle]} />;
+}
 
 const styles = StyleSheet.create({
   layer: {
@@ -164,86 +355,95 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(8, 17, 13, 0.58)',
+    backgroundColor: 'rgba(16, 24, 20, 0.42)',
   },
   arc: {
     position: 'absolute',
     left: '50%',
-    bottom: 0,
-    width: ARC_WIDTH,
-    height: 360,
-    marginLeft: -ARC_WIDTH / 2,
+    height: 240,
     pointerEvents: 'box-none',
   },
   actionWrap: {
     position: 'absolute',
+    width: 112,
+    height: 100,
+    marginLeft: -56,
     alignItems: 'center',
-    transform: [{ translateX: -36 }],
-    width: 72,
+    justifyContent: 'flex-start',
   },
   action: {
     alignItems: 'center',
-    gap: 6,
   },
-  actionPressed: { transform: [{ scale: 0.94 }] },
   circle: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: colors.surface,
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.9)',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOpacity: 0.3,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 7,
+    shadowColor: '#06140D',
+    shadowOpacity: 0.28,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 7 },
+    elevation: 9,
   },
   labelPill: {
-    height: 23,
-    paddingHorizontal: 9,
-    borderRadius: radii.pill,
-    backgroundColor: '#10241A',
+    marginTop: 4,
+    minHeight: 24,
+    paddingHorizontal: 11,
+    paddingVertical: 4,
+    borderRadius: 12,
+    backgroundColor: '#1A252B',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
+    maxWidth: 108,
+    shadowColor: '#000000',
     shadowOpacity: 0.22,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
+    elevation: 5,
   },
   label: {
     fontFamily: fonts.medium,
-    fontSize: 9.5,
+    fontSize: 10.5,
     fontWeight: '600',
-    color: colors.white,
+    lineHeight: 13.5,
+    color: '#FFFFFF',
+    textAlign: 'center',
   },
   pager: {
     position: 'absolute',
-    alignSelf: 'center',
-    bottom: 110,
+    left: '50%',
+    width: 138,
     height: 34,
-    paddingHorizontal: 10,
+    marginLeft: -69,
+    paddingHorizontal: 5,
     borderRadius: radii.pill,
-    backgroundColor: 'rgba(13, 27, 20, 0.92)',
+    backgroundColor: '#1A262D',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.06)',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 9,
+    justifyContent: 'space-between',
     ...shadows.card,
   },
   pagerBtn: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dots: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  pagerBtnMuted: { opacity: 0.35 },
+  dots: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
   dot: {
-    width: 5,
     height: 5,
     borderRadius: 3,
-    backgroundColor: 'rgba(255,255,255,0.28)',
   },
-  dotActive: { width: 14, backgroundColor: '#34D399' },
 });
