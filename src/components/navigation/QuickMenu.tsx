@@ -202,7 +202,7 @@ export function QuickMenu({
   const arcWidth = Math.min(windowWidth, 420);
   const pageCount = Math.max(1, Math.ceil(count / 5));
   const activePage = Math.floor(offsetIndex / 5);
-  const copyCount = count >= 7 ? 1 : 2;
+  const copyCount = count > 5 && count < 7 ? 2 : 1;
   const visibleIndices = useMemo(() => {
     const set = new Set<number>();
     if (count <= 0) return set;
@@ -288,30 +288,32 @@ export function QuickMenu({
           ))}
         </View>
 
-        <Animated.View
-          style={[styles.pager, { bottom: bottomOffset + 42 }, pagerStyle]}
-          pointerEvents={open ? 'auto' : 'none'}
-        >
-          <PressableScaleButton
-            onPress={() => spinBy(-1)}
-            muted={count <= 1}
-            label="Previous quick actions"
+        {count > 5 ? (
+          <Animated.View
+            style={[styles.pager, { bottom: bottomOffset + 42 }, pagerStyle]}
+            pointerEvents={open ? 'auto' : 'none'}
           >
-            <Ionicons name="chevron-back" size={17} color="rgba(255,255,255,0.85)" />
-          </PressableScaleButton>
-          <View style={styles.dots}>
-            {Array.from({ length: pageCount }).map((_, index) => (
-              <PagerDot key={index} active={index === activePage} />
-            ))}
-          </View>
-          <PressableScaleButton
-            onPress={() => spinBy(1)}
-            muted={count <= 1}
-            label="Next quick actions"
-          >
-            <Ionicons name="chevron-forward" size={17} color="rgba(255,255,255,0.85)" />
-          </PressableScaleButton>
-        </Animated.View>
+            <PressableScaleButton
+              onPress={() => spinBy(-1)}
+              muted={count <= 1}
+              label="Previous quick actions"
+            >
+              <Ionicons name="chevron-back" size={17} color="rgba(255,255,255,0.85)" />
+            </PressableScaleButton>
+            <View style={styles.dots}>
+              {Array.from({ length: pageCount }).map((_, index) => (
+                <PagerDot key={index} active={index === activePage} />
+              ))}
+            </View>
+            <PressableScaleButton
+              onPress={() => spinBy(1)}
+              muted={count <= 1}
+              label="Next quick actions"
+            >
+              <Ionicons name="chevron-forward" size={17} color="rgba(255,255,255,0.85)" />
+            </PressableScaleButton>
+          </Animated.View>
+        ) : null}
       </View>
     </GestureDetector>
   );
@@ -391,7 +393,11 @@ const WheelItem = memo(function WheelItem({
       visibility = 5 - delta;
     }
 
-    const angle = ((START_ANGLE - delta * SLOT_ANGLE) * Math.PI) / 180;
+    const centered = count <= 5;
+    const angleDeg = centered
+      ? 90 + ((count - 1) / 2 - delta) * SLOT_ANGLE
+      : START_ANGLE - delta * SLOT_ANGLE;
+    const angle = (angleDeg * Math.PI) / 180;
     const translateX = Math.cos(angle) * ORBIT_RADIUS;
     const translateY = -Math.sin(angle) * ORBIT_RADIUS;
 

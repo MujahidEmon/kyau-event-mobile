@@ -45,7 +45,7 @@ import type { EventSummary, RegistrationSummary } from '@/types/api';
 
 const LOGO = require('@/assets/images/logo.png');
 
-function UpcomingPass({
+export function UpcomingPass({
   registration,
   onPress,
 }: {

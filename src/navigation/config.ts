@@ -8,11 +8,11 @@ type IconName = keyof typeof Ionicons.glyphMap;
 export const TAB_BAR_HEIGHT = 66;
 
 export interface PrimaryTab {
-  key: 'home' | 'events' | 'manage' | 'tickets' | 'profile';
+  key: 'home' | 'events' | 'dashboard' | 'manage' | 'profile';
   label: string;
   icon: IconName;
   activeIcon: IconName;
-  route: '/' | '/events' | '/manage' | '/tickets' | '/profile';
+  route: '/' | '/events' | '/dashboard' | '/manage' | '/profile';
 }
 
 export function getPrimaryTabs(me: Me | null): PrimaryTab[] {
@@ -31,12 +31,12 @@ export function getPrimaryTabs(me: Me | null): PrimaryTab[] {
     activeIcon: 'calendar',
     route: '/events',
   };
-  const tickets: PrimaryTab = {
-    key: 'tickets',
-    label: 'Tickets',
-    icon: 'qr-code-outline',
-    activeIcon: 'qr-code',
-    route: '/tickets',
+  const dashboard: PrimaryTab = {
+    key: 'dashboard',
+    label: 'Dashboard',
+    icon: 'grid-outline',
+    activeIcon: 'grid',
+    route: '/dashboard',
   };
   const manage: PrimaryTab = {
     key: 'manage',
@@ -53,7 +53,7 @@ export function getPrimaryTabs(me: Me | null): PrimaryTab[] {
     route: '/profile',
   };
   // Alerts live in the top-bar bell; the slots are Home + left tab | center | right tab + Profile.
-  return staff ? [home, manage, events, profile] : [home, events, tickets, profile];
+  return staff ? [home, manage, events, profile] : [home, events, dashboard, profile];
 }
 
 export interface QuickAction {
@@ -65,21 +65,9 @@ export interface QuickAction {
   anyPermissions?: string[];
 }
 
+// Center flyout: only shortcuts that are NOT primary tabs in the main nav.
+// Home, Events, Dashboard, Manage and Profile live in the bottom nav.
 export const QUICK_ACTIONS: QuickAction[] = [
-  {
-    key: 'home',
-    label: 'Home',
-    icon: 'home-outline',
-    color: colors.brand,
-    route: '/',
-  },
-  {
-    key: 'events',
-    label: 'Browse events',
-    icon: 'calendar-outline',
-    color: colors.infoInk,
-    route: '/events',
-  },
   {
     key: 'tickets',
     label: 'My tickets',
@@ -87,20 +75,6 @@ export const QUICK_ACTIONS: QuickAction[] = [
     color: colors.brand,
     route: '/tickets',
     anyPermissions: ['registration:create_self', 'payment:submit_self', 'registration:read_self'],
-  },
-  {
-    key: 'manage-events',
-    label: 'Events',
-    icon: 'calendar-outline',
-    color: colors.brand,
-    route: '/manage/events',
-    anyPermissions: [
-      'event:create',
-      'event:update',
-      'event:read_dept',
-      'event:read_any',
-      'event:read_assigned',
-    ],
   },
   {
     key: 'approvals',
@@ -191,13 +165,6 @@ export const QUICK_ACTIONS: QuickAction[] = [
       'category:create',
       'category:deactivate',
     ],
-  },
-  {
-    key: 'profile',
-    label: 'Profile',
-    icon: 'person-outline',
-    color: colors.infoInk,
-    route: '/profile',
   },
 ];
 
