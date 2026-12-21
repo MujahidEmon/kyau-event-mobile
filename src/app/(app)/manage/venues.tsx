@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { venuesApi } from '@/api/endpoints';
@@ -15,6 +15,7 @@ import { Screen } from '@/components/ui/Screen';
 import { AccessDeniedState, EmptyState, ErrorState } from '@/components/ui/States';
 import { SkeletonList } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
+import { VenueFormModal } from '@/components/venues/VenueFormModal';
 import { colors, fonts, radii, spacing } from '@/theme';
 import { formatDateTime, statusTone, titleCase } from '@/lib/format';
 
@@ -22,6 +23,7 @@ type VenueTab = 'allocations' | 'venues';
 
 export default function ManageVenuesScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ tab?: string; add?: string }>();
   const queryClient = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
@@ -31,14 +33,25 @@ export default function ManageVenuesScreen() {
   const canRequest = can('venue:request');
   const canCancel = can('venue:cancel') || canApprove;
   const canReadVenues = can('venue:read');
+  const canManageVenues = can('venue:manage');
   const canReadAllocations = canApprove || can('venue:read_allocations') || canRequest;
   const canAccessVenues =
     can('venue:manage') || canApprove || canRequest || can('venue:read_allocations');
 
-  const [tab, setTab] = useState<VenueTab>(canReadAllocations || !canReadVenues ? 'allocations' : 'venues');
+  const [tab, setTab] = useState<VenueTab>(
+    params.tab === 'venues' && canReadVenues
+      ? 'venues'
+      : canReadAllocations || !canReadVenues
+        ? 'allocations'
+        : 'venues',
+  );
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [rejectTarget, setRejectTarget] = useState<any>(null);
   const [rejecting, setRejecting] = useState(false);
+  const [venueFormVisible, setVenueFormVisible] = useState(
+    params.add === '1' && canManageVenues,
+  );
+  const [editingVenue, setEditingVenue] = useState<any | null>(null);
 
   const allocationsQuery = useQuery({
     queryKey: ['venue-allocations'],
@@ -113,6 +126,38 @@ export default function ManageVenuesScreen() {
     }
   };
 
+  const openAddVenue = () => {
+    setEditingVenue(null);
+    setVenueFormVisible(true);
+  };
+
+  const openEditVenue = (venue: any) => {
+    setEditingVenue(venue);
+    setVenueFormVisible(true);
+  };
+
+  const deleteVenue = async (venue: any) => {
+    const confirmed = await confirm({
+      title: 'Delete venue',
+      message: `Remove "${venue.name}" from the venue catalogue? It will be deactivated and hidden from new events.`,
+      confirmLabel: 'Delete venue',
+      cancelLabel: 'Keep venue',
+      danger: true,
+      icon: 'trash-outline',
+    });
+    if (!confirmed) return;
+    setProcessingId(venue.id);
+    try {
+      await venuesApi.remove(venue.id);
+      toast.ok('Venue removed.');
+      invalidate();
+    } catch (error) {
+      toast.error(describeError(error, 'Could not remove the venue.'));
+    } finally {
+      setProcessingId(null);
+    }
+  };
+
   if (!canAccessVenues) {
     return (
       <Screen>
@@ -147,6 +192,13 @@ export default function ManageVenuesScreen() {
             size="sm"
             icon="add-outline"
             onPress={() => router.push('/manage/venues/request' as never)}
+          />
+        ) : tab === 'venues' && canManageVenues ? (
+          <Button
+            label="Add venue"
+            size="sm"
+            icon="add-outline"
+            onPress={openAddVenue}
           />
         ) : null}
       </View>
@@ -294,7 +346,13 @@ export default function ManageVenuesScreen() {
           <EmptyState
             icon="business-outline"
             title="No venues yet"
-            message="The room catalogue is empty. Super Admin can add venues from the web console."
+            message={
+              canManageVenues
+                ? 'The room catalogue is empty. Add the first campus venue to get started.'
+                : 'The room catalogue is empty. A Super Admin can add venues.'
+            }
+            actionLabel={canManageVenues ? 'Add venue' : undefined}
+            onAction={canManageVenues ? openAddVenue : undefined}
           />
         </Card>
       ) : (
@@ -334,10 +392,47 @@ export default function ManageVenuesScreen() {
               {venue.description ? (
                 <Text style={styles.purpose}>{venue.description}</Text>
               ) : null}
+              {canManageVenues ? (
+                <View style={styles.manageActions}>
+                  <Button
+                    label="Edit"
+                    variant="secondary"
+                    size="sm"
+                    icon="create-outline"
+                    onPress={() => openEditVenue(venue)}
+                    disabled={processingId === venue.id}
+                    style={styles.manageButton}
+                  />
+                  <Button
+                    label="Delete"
+                    variant="danger"
+                    size="sm"
+                    icon="trash-outline"
+                    onPress={() => void deleteVenue(venue)}
+                    loading={processingId === venue.id}
+                    disabled={Boolean(processingId)}
+                    style={styles.manageButton}
+                  />
+                </View>
+              ) : null}
             </Card>
           ))}
         </View>
       )}
+
+      <VenueFormModal
+        visible={venueFormVisible}
+        venue={editingVenue}
+        onClose={() => {
+          setVenueFormVisible(false);
+          setEditingVenue(null);
+        }}
+        onSaved={() => {
+          setVenueFormVisible(false);
+          setEditingVenue(null);
+          invalidate();
+        }}
+      />
 
       <ReasonModal
         visible={Boolean(rejectTarget)}
@@ -398,6 +493,8 @@ const styles = StyleSheet.create({
   segTextActive: { color: colors.ink, fontWeight: '700' },
   list: { gap: spacing.md },
   card: { gap: spacing.sm },
+  manageActions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
+  manageButton: { flex: 1 },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   cardIcon: {
     width: 40,

@@ -1,18 +1,25 @@
 import type { Ionicons } from '@expo/vector-icons';
 import type { Me } from '@/types/api';
 import { colors } from '@/theme';
-import { isStaffUser } from '@/permissions';
+import { isStaffUser, isSuperAdminUser } from '@/permissions';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
 export const TAB_BAR_HEIGHT = 66;
 
 export interface PrimaryTab {
-  key: 'home' | 'events' | 'dashboard' | 'manage' | 'profile';
+  key: 'home' | 'events' | 'dashboard' | 'manage' | 'approvals' | 'my-events' | 'profile';
   label: string;
   icon: IconName;
   activeIcon: IconName;
-  route: '/' | '/events' | '/dashboard' | '/manage' | '/profile';
+  route:
+    | '/'
+    | '/events'
+    | '/dashboard'
+    | '/manage'
+    | '/manage/approvals'
+    | '/manage/events'
+    | '/profile';
 }
 
 export function getPrimaryTabs(me: Me | null): PrimaryTab[] {
@@ -45,6 +52,20 @@ export function getPrimaryTabs(me: Me | null): PrimaryTab[] {
     activeIcon: 'briefcase',
     route: '/manage',
   };
+  const approvals: PrimaryTab = {
+    key: 'approvals',
+    label: 'Approvals',
+    icon: 'checkmark-done-outline',
+    activeIcon: 'checkmark-done',
+    route: '/manage/approvals',
+  };
+  const myEvents: PrimaryTab = {
+    key: 'my-events',
+    label: 'My Events',
+    icon: 'calendar-outline',
+    activeIcon: 'calendar',
+    route: '/manage/events',
+  };
   const profile: PrimaryTab = {
     key: 'profile',
     label: 'Profile',
@@ -53,7 +74,13 @@ export function getPrimaryTabs(me: Me | null): PrimaryTab[] {
     route: '/profile',
   };
   // Alerts live in the top-bar bell; the slots are Home + left tab | center | right tab + Profile.
-  return staff ? [home, manage, events, profile] : [home, events, dashboard, profile];
+  if (!staff) return [home, events, dashboard, profile];
+  const roleNames = me?.roles?.map((role) => role.name) ?? [];
+  const superAdmin = isSuperAdminUser(me) || roleNames.includes('SUPER_ADMIN');
+  if (superAdmin) return [home, manage, approvals, profile];
+  if (roleNames.includes('ADMIN')) return [home, manage, myEvents, profile];
+  // HOD / faculty workspace is being designed separately; keep the shared staff tab for now.
+  return [home, manage, events, profile];
 }
 
 export interface QuickAction {
@@ -207,13 +234,21 @@ export const QUICK_ACTIONS: QuickAction[] = [
     label: 'Venues',
     icon: 'business-outline',
     color: colors.brand,
-    route: '/manage/venues',
+    route: '/manage/venues?tab=venues',
     anyPermissions: [
       'venue:manage',
       'venue:approve',
       'venue:request',
       'venue:read_allocations',
     ],
+  },
+  {
+    key: 'add-venue',
+    label: 'Add venue',
+    icon: 'add-circle-outline',
+    color: colors.accent,
+    route: '/manage/venues?tab=venues&add=1',
+    anyPermissions: ['venue:manage'],
   },
   {
     key: 'request-venue',

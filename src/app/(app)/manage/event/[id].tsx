@@ -223,6 +223,13 @@ export default function ManageEventDetailScreen() {
       ),
     },
     {
+      key: 'assignments',
+      label: 'Assign event roles',
+      icon: 'people-circle-outline' as const,
+      route: `/manage/event/${event.id}/assignments`,
+      allowed: canAnyForEvent(['event:assign_staff'], event.id, departmentId),
+    },
+    {
       key: 'payments',
       label: 'Payments',
       icon: 'card-outline' as const,

@@ -108,6 +108,10 @@ export interface EventSummary {
   coverMediaId?: string | null;
   contactEmail?: string | null;
   contactPhone?: string | null;
+  createdById?: string | null;
+  approvedById?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
   paymentConfig?: PaymentConfigSummary | null;
   category?: { id: string; name: string; slug: string } | null;
   department?: DepartmentRef | null;

@@ -148,6 +148,32 @@ export const eventsApi = {
   },
 };
 
+export const assignmentsApi = {
+  async list(eventId: string): Promise<any[]> {
+    const response = await api.get(`/events/${eventId}/assignments`);
+    return (unwrap<any[]>(response) ?? []) as any[];
+  },
+  async assignableUsers(
+    eventId: string,
+    params?: Query,
+  ): Promise<{ data: any[]; meta: any }> {
+    const response = await api.get(`/events/${eventId}/assignable-users`, {
+      params: cleanParams(params),
+    });
+    return unwrapList(response);
+  },
+  async create(
+    eventId: string,
+    input: { userId: string; assignmentType?: string; customRoleId?: string },
+  ): Promise<any> {
+    const response = await api.post(`/events/${eventId}/assignments`, input);
+    return unwrap(response);
+  },
+  async remove(eventId: string, assignmentId: string): Promise<void> {
+    await api.delete(`/events/${eventId}/assignments/${assignmentId}`);
+  },
+};
+
 export const departmentsApi = {
   async list(params?: Query): Promise<{ data: any[]; meta: any }> {
     const response = await api.get('/departments', { params: cleanParams(params) });
@@ -419,6 +445,17 @@ export const venuesApi = {
   async list(params?: Query): Promise<{ data: any[]; meta: any }> {
     const response = await api.get('/venues', { params: cleanParams(params) });
     return unwrapList(response);
+  },
+  async create(input: Record<string, unknown>): Promise<any> {
+    const response = await api.post('/venues', input);
+    return unwrap(response);
+  },
+  async update(id: string, input: Record<string, unknown>): Promise<any> {
+    const response = await api.patch(`/venues/${id}`, input);
+    return unwrap(response);
+  },
+  async remove(id: string): Promise<void> {
+    await api.delete(`/venues/${id}`);
   },
   async allocations(params?: Query): Promise<{ data: any[]; meta: any }> {
     const response = await api.get('/venue-allocations', { params: cleanParams(params) });

@@ -43,7 +43,7 @@ const LOGO = require('@/assets/images/logo.png');
 
 const TAB_ACTIVE = '#0AA06B';
 
-function isTabActive(pathname: string, tab: PrimaryTab): boolean {
+function isTabActive(pathname: string, tab: PrimaryTab, tabs: PrimaryTab[]): boolean {
   if (tab.route === '/') return pathname === '/' || pathname === '/index';
   if (tab.route === '/events') {
     return (
@@ -52,7 +52,32 @@ function isTabActive(pathname: string, tab: PrimaryTab): boolean {
       pathname.startsWith('/event/')
     );
   }
+  if (tab.route === '/manage/events') {
+    return (
+      pathname === '/manage/events' ||
+      pathname.startsWith('/manage/events/') ||
+      pathname.startsWith('/manage/event/')
+    );
+  }
+  if (tab.route === '/manage/approvals') {
+    return pathname === '/manage/approvals' || pathname.startsWith('/manage/approvals/');
+  }
   if (tab.route === '/manage') {
+    const claimedByDedicatedTab = tabs.some((other) => {
+      if (other.key === 'manage') return false;
+      if (other.route === '/manage/events') {
+        return (
+          pathname === '/manage/events' ||
+          pathname.startsWith('/manage/events/') ||
+          pathname.startsWith('/manage/event/')
+        );
+      }
+      if (other.route === '/manage/approvals') {
+        return pathname === '/manage/approvals' || pathname.startsWith('/manage/approvals/');
+      }
+      return false;
+    });
+    if (claimedByDedicatedTab) return false;
     return (
       pathname === '/manage' ||
       pathname.startsWith('/manage/') ||
@@ -238,7 +263,7 @@ export function AppChrome({ children }: { children?: ReactNode }) {
     if (Platform.OS !== 'web') {
       void Haptics.selectionAsync().catch(() => {});
     }
-    if (!isTabActive(pathname, tab)) router.replace(tab.route as never);
+    if (!isTabActive(pathname, tab, tabs)) router.replace(tab.route as never);
   };
 
   useEffect(() => {
@@ -272,7 +297,7 @@ export function AppChrome({ children }: { children?: ReactNode }) {
             </View>
             <View style={styles.railNav}>
               {tabs.map((tab) => {
-                const active = isTabActive(pathname, tab);
+                const active = isTabActive(pathname, tab, tabs);
                 return (
                   <PressableScale
                     key={tab.key}
@@ -332,7 +357,7 @@ export function AppChrome({ children }: { children?: ReactNode }) {
                   <TabButton
                     key={tab.key}
                     tab={tab}
-                    active={isTabActive(pathname, tab)}
+                    active={isTabActive(pathname, tab, tabs)}
                     onPress={() => handleTab(tab)}
                   />
                 ))}
@@ -341,7 +366,7 @@ export function AppChrome({ children }: { children?: ReactNode }) {
                   <TabButton
                     key={tab.key}
                     tab={tab}
-                    active={isTabActive(pathname, tab)}
+                    active={isTabActive(pathname, tab, tabs)}
                     onPress={() => handleTab(tab)}
                   />
                 ))}

@@ -317,6 +317,39 @@ export function StudentHome() {
   const showDiscovery = !search.trim() && category === 'All';
   const featuredEvent = showDiscovery ? filteredEvents[0] ?? null : null;
   const listEvents = showDiscovery ? filteredEvents.slice(1) : filteredEvents;
+  const ticketsReady = registrations.filter(
+    (registration) => registration.status === 'CONFIRMED',
+  ).length;
+  const shortcuts = [
+    {
+      key: 'tickets',
+      label: 'My tickets',
+      hint: ticketsReady ? `${ticketsReady} ready` : 'QR passes',
+      icon: 'qr-code-outline' as const,
+      route: '/tickets',
+    },
+    {
+      key: 'dashboard',
+      label: 'Dashboard',
+      hint: 'Summary & updates',
+      icon: 'grid-outline' as const,
+      route: '/dashboard',
+    },
+    {
+      key: 'certificates',
+      label: 'Certificates',
+      hint: 'Your achievements',
+      icon: 'ribbon-outline' as const,
+      route: '/certificates',
+    },
+    {
+      key: 'attendance',
+      label: 'Attendance',
+      hint: 'Check-in history',
+      icon: 'checkmark-done-outline' as const,
+      route: '/attendance',
+    },
+  ];
 
   const firstName = me?.fullName?.split(' ')[0] ?? 'there';
   const hour = new Date().getHours();
@@ -385,171 +418,242 @@ export function StudentHome() {
         </View>
       </View>
 
-      <View style={styles.searchBar}>
-        <Ionicons name="search-outline" size={19} color={colors.brandStrong} />
-        <TextInput
-          value={search}
-          onChangeText={setSearch}
-          placeholder="Search events, clubs, venues"
-          placeholderTextColor={colors.ink4}
-          style={styles.searchInput}
-          autoCorrect={false}
-          returnKeyType="search"
-        />
-        {search ? (
-          <PressableScale
-            pressedScale={0.88}
-            onPress={() => setSearch('')}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Clear search"
-          >
-            <Ionicons name="close-circle" size={19} color={colors.ink4} />
-          </PressableScale>
-        ) : null}
+      <View style={styles.section}>
+        <View style={styles.sectionHeader}>
+          <View style={styles.sectionTitleWrap}>
+            <Text style={styles.sectionEyebrow}>YOUR SPACE</Text>
+            <Text style={styles.sectionTitle}>Quick access</Text>
+          </View>
+        </View>
+        <View style={styles.shortcutGrid}>
+          {shortcuts.map((shortcut) => (
+            <PressableScale
+              key={shortcut.key}
+              pressedScale={0.975}
+              onPress={() => router.push(shortcut.route as never)}
+              style={styles.shortcutTile}
+              accessibilityRole="button"
+              accessibilityLabel={`${shortcut.label}. ${shortcut.hint}`}
+            >
+              <View style={styles.shortcutIcon}>
+                <Ionicons name={shortcut.icon} size={18} color={colors.brandStrong} />
+              </View>
+              <View style={styles.shortcutCopy}>
+                <Text style={styles.shortcutTitle} numberOfLines={1}>
+                  {shortcut.label}
+                </Text>
+                <Text style={styles.shortcutHint} numberOfLines={1}>
+                  {shortcut.hint}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={15} color={colors.ink4} />
+            </PressableScale>
+          ))}
+        </View>
       </View>
 
-      {categories.length > 0 ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.chipScroll}
-          contentContainerStyle={styles.chipRow}
-        >
-          {['All', ...categories].map((name) => {
-            const active = category === name;
-            return (
-              <PressableScale
-                key={name}
-                pressedScale={0.94}
-                onPress={() => setCategory(name)}
-                style={[styles.categoryChip, active && styles.categoryChipActive]}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-              >
-                <Text style={[styles.categoryChipText, active && styles.categoryChipTextActive]}>
-                  {name}
-                </Text>
-              </PressableScale>
-            );
-          })}
-        </ScrollView>
-      ) : null}
-
-      {activeDraft ? (
-        <Card tone="brand" style={styles.draftCard}>
-          <View style={styles.draftRow}>
-            <View style={styles.draftIcon}>
-              <Ionicons name="document-text-outline" size={19} color={colors.brandStrong} />
+      {activeDraft || upcomingRegistration ? (
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <View style={styles.sectionTitleWrap}>
+              <Text style={styles.sectionEyebrow}>YOUR EVENTS</Text>
+              <Text style={styles.sectionTitle}>Up next</Text>
             </View>
-            <View style={styles.draftText}>
-              <Text style={styles.draftTitle}>Finish your registration</Text>
-              <Text style={styles.draftSub} numberOfLines={2}>
-                You started registering for “{activeDraft.eventTitle}”.
-              </Text>
-            </View>
+            {upcomingRegistration ? (
+              <Button
+                label="My tickets"
+                variant="ghost"
+                size="sm"
+                onPress={() => router.push('/tickets')}
+              />
+            ) : null}
           </View>
-          <View style={styles.draftActions}>
-            <Button
-              label="Continue"
-              icon="arrow-forward-circle-outline"
-              size="sm"
-              onPress={() => router.push(`/register/${activeDraft.eventId}` as never)}
-            />
-            <Button
-              label="Discard"
-              variant="ghost"
-              size="sm"
-              onPress={() => void discardDraft(activeDraft.eventId, activeDraft.eventTitle)}
-            />
-          </View>
-        </Card>
-      ) : null}
 
-      {upcomingRegistration ? (
-        <UpcomingPass
-          registration={upcomingRegistration}
-          onPress={() => router.push(`/registration/${upcomingRegistration.id}` as never)}
-        />
-      ) : null}
-
-      {eventsQuery.isLoading ? (
-        <SkeletonEventCards count={2} />
-      ) : eventsQuery.isError ? (
-        <Card>
-          <ErrorState
-            message="Could not load events."
-            onRetry={() => void eventsQuery.refetch()}
-          />
-        </Card>
-      ) : filteredEvents.length === 0 ? (
-        <Card>
-          <EmptyState
-            icon="calendar-clear-outline"
-            title={search || category !== 'All' ? 'No events match' : 'No events yet'}
-            message={
-              search || category !== 'All'
-                ? 'Try another category or search term.'
-                : 'Published campus events will appear here as soon as they open.'
-            }
-            actionLabel={search || category !== 'All' ? 'Clear filters' : undefined}
-            onAction={search || category !== 'All' ? clearFilters : undefined}
-          />
-        </Card>
-      ) : (
-        <>
-          {featuredEvent ? (
-            <View style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <View style={styles.sectionTitleWrap}>
-                  <Text style={styles.sectionEyebrow}>DON’T MISS</Text>
-                  <Text style={styles.sectionTitle}>Featured this week</Text>
+          {activeDraft ? (
+            <Card tone="brand" style={styles.draftCard}>
+              <View style={styles.draftRow}>
+                <View style={styles.draftIcon}>
+                  <Ionicons
+                    name="document-text-outline"
+                    size={19}
+                    color={colors.brandStrong}
+                  />
+                </View>
+                <View style={styles.draftText}>
+                  <Text style={styles.draftTitle}>Finish your registration</Text>
+                  <Text style={styles.draftSub} numberOfLines={2}>
+                    You started registering for “{activeDraft.eventTitle}”.
+                  </Text>
                 </View>
               </View>
-              <Animated.View entering={FadeInDown.duration(380)}>
-                <FeaturedEventCard
-                  event={featuredEvent}
-                  now={now}
-                  onPress={() => router.push(`/event/${featuredEvent.id}` as never)}
+              <View style={styles.draftActions}>
+                <Button
+                  label="Continue"
+                  icon="arrow-forward-circle-outline"
+                  size="sm"
+                  onPress={() => router.push(`/register/${activeDraft.eventId}` as never)}
                 />
-              </Animated.View>
-            </View>
+                <Button
+                  label="Discard"
+                  variant="ghost"
+                  size="sm"
+                  onPress={() =>
+                    void discardDraft(activeDraft.eventId, activeDraft.eventTitle)
+                  }
+                />
+              </View>
+            </Card>
           ) : null}
 
-          {listEvents.length > 0 ? (
-            <View style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <View style={styles.sectionTitleWrap}>
-                  <Text style={styles.sectionEyebrow}>
-                    {showDiscovery ? 'ON CAMPUS' : 'RESULTS'}
+          {upcomingRegistration ? (
+            <UpcomingPass
+              registration={upcomingRegistration}
+              onPress={() =>
+                router.push(`/registration/${upcomingRegistration.id}` as never)
+              }
+            />
+          ) : null}
+        </View>
+      ) : null}
+
+      <View style={styles.section}>
+        <View style={styles.sectionHeader}>
+          <View style={styles.sectionTitleWrap}>
+            <Text style={styles.sectionEyebrow}>DISCOVER</Text>
+            <Text style={styles.sectionTitle}>Find your next event</Text>
+          </View>
+        </View>
+
+        <View style={styles.searchBar}>
+          <Ionicons name="search-outline" size={19} color={colors.brandStrong} />
+          <TextInput
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Search events, clubs, venues"
+            placeholderTextColor={colors.ink4}
+            style={styles.searchInput}
+            autoCorrect={false}
+            returnKeyType="search"
+          />
+          {search ? (
+            <PressableScale
+              pressedScale={0.88}
+              onPress={() => setSearch('')}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+            >
+              <Ionicons name="close-circle" size={19} color={colors.ink4} />
+            </PressableScale>
+          ) : null}
+        </View>
+
+        {categories.length > 0 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.chipScroll}
+            contentContainerStyle={styles.chipRow}
+          >
+            {['All', ...categories].map((name) => {
+              const active = category === name;
+              return (
+                <PressableScale
+                  key={name}
+                  pressedScale={0.94}
+                  onPress={() => setCategory(name)}
+                  style={[styles.categoryChip, active && styles.categoryChipActive]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                >
+                  <Text
+                    style={[
+                      styles.categoryChipText,
+                      active && styles.categoryChipTextActive,
+                    ]}
+                  >
+                    {name}
                   </Text>
-                  <Text style={styles.sectionTitle}>
+                </PressableScale>
+              );
+            })}
+          </ScrollView>
+        ) : null}
+
+        {eventsQuery.isLoading ? (
+          <SkeletonEventCards count={2} />
+        ) : eventsQuery.isError ? (
+          <Card>
+            <ErrorState
+              message="Could not load events."
+              onRetry={() => void eventsQuery.refetch()}
+            />
+          </Card>
+        ) : filteredEvents.length === 0 ? (
+          <Card>
+            <EmptyState
+              icon="calendar-clear-outline"
+              title={search || category !== 'All' ? 'No events match' : 'No events yet'}
+              message={
+                search || category !== 'All'
+                  ? 'Try another category or search term.'
+                  : 'Published campus events will appear here as soon as they open.'
+              }
+              actionLabel={search || category !== 'All' ? 'Clear filters' : undefined}
+              onAction={search || category !== 'All' ? clearFilters : undefined}
+            />
+          </Card>
+        ) : (
+          <>
+            {featuredEvent ? (
+              <View style={styles.subSection}>
+                <View style={styles.subHeader}>
+                  <Text style={styles.subEyebrow}>FEATURED</Text>
+                  <Text style={styles.subTitle}>Don’t miss this one</Text>
+                </View>
+                <Animated.View entering={FadeInDown.duration(380)}>
+                  <FeaturedEventCard
+                    event={featuredEvent}
+                    now={now}
+                    onPress={() => router.push(`/event/${featuredEvent.id}` as never)}
+                  />
+                </Animated.View>
+              </View>
+            ) : null}
+
+            {listEvents.length > 0 ? (
+              <View style={styles.subSection}>
+                <View style={styles.subHeader}>
+                  <Text style={styles.subEyebrow}>
+                    {showDiscovery ? 'UPCOMING' : 'RESULTS'}
+                  </Text>
+                  <Text style={styles.subTitle}>
                     {showDiscovery
-                      ? 'Upcoming events'
+                      ? 'More events on campus'
                       : `${filteredEvents.length} event${filteredEvents.length === 1 ? '' : 's'} found`}
                   </Text>
                 </View>
+                <View style={[styles.eventList, isTwoPane && styles.eventListWide]}>
+                  {listEvents.map((event, index) => (
+                    <Animated.View
+                      key={event.id}
+                      entering={FadeInDown.delay(Math.min(index * 55, 330)).duration(340)}
+                      style={isTwoPane ? styles.eventCellWide : undefined}
+                    >
+                      <EventCard
+                        event={event}
+                        now={now}
+                        onPress={() => router.push(`/event/${event.id}` as never)}
+                        actionLabel="View event"
+                      />
+                    </Animated.View>
+                  ))}
+                </View>
               </View>
-              <View style={[styles.eventList, isTwoPane && styles.eventListWide]}>
-                {listEvents.map((event, index) => (
-                  <Animated.View
-                    key={event.id}
-                    entering={FadeInDown.delay(Math.min(index * 55, 330)).duration(340)}
-                    style={isTwoPane ? styles.eventCellWide : undefined}
-                  >
-                    <EventCard
-                      event={event}
-                      now={now}
-                      onPress={() => router.push(`/event/${event.id}` as never)}
-                      actionLabel="View event"
-                    />
-                  </Animated.View>
-                ))}
-              </View>
-            </View>
-          ) : null}
-        </>
-      )}
+            ) : null}
+          </>
+        )}
+      </View>
     </Screen>
   );
 }
@@ -949,4 +1053,48 @@ const styles = StyleSheet.create({
   eventList: { gap: spacing.lg },
   eventListWide: { flexDirection: 'row', flexWrap: 'wrap' },
   eventCellWide: { flexBasis: '48%', flexGrow: 1, minWidth: 0 },
+
+  shortcutGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  shortcutTile: {
+    flexBasis: '47%',
+    flexGrow: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radii.xl,
+    backgroundColor: glass.surface,
+    borderWidth: 1,
+    borderColor: glass.border,
+  },
+  shortcutIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: glass.brandTint,
+    borderWidth: 1,
+    borderColor: glass.brandBorder,
+  },
+  shortcutCopy: { flex: 1, minWidth: 0, gap: 1 },
+  shortcutTitle: { fontSize: 12.5, fontWeight: '800', color: colors.ink },
+  shortcutHint: { fontSize: 10, color: colors.ink3 },
+
+  subSection: { gap: spacing.sm },
+  subHeader: { gap: 1, marginTop: 2 },
+  subEyebrow: {
+    fontFamily: fonts.bold,
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 1.3,
+    color: colors.brandStrong,
+  },
+  subTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 18,
+    fontWeight: '800',
+    letterSpacing: -0.25,
+    color: colors.ink,
+  },
 });

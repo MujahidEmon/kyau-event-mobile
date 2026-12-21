@@ -15,7 +15,9 @@ import { EmptyState, ErrorState } from '@/components/ui/States';
 import { SkeletonEventCards, SkeletonStatGrid } from '@/components/ui/Skeleton';
 import { EventCard } from '@/components/events/EventCard';
 import { StudentHome } from '@/components/student/StudentHome';
-import { isStaffUser } from '@/permissions';
+import { AdminHome } from '@/components/admin/AdminHome';
+import { SuperAdminHome } from '@/components/admin/SuperAdminHome';
+import { isStaffUser, isSuperAdminUser } from '@/permissions';
 import { colors, fonts, radii, spacing } from '@/theme';
 import { formatDate, initials, statusTone, titleCase } from '@/lib/format';
 import { useNow } from '@/hooks/use-now';
@@ -396,6 +398,13 @@ function StaffHomeScreen() {
 
 export default function HomeScreen() {
   const { me } = useAuth();
+  const roleNames = me?.roles?.map((role) => role.name) ?? [];
+  if (isSuperAdminUser(me) || roleNames.includes('SUPER_ADMIN')) {
+    return <SuperAdminHome />;
+  }
+  if (roleNames.includes('ADMIN')) {
+    return <AdminHome />;
+  }
   return isStaffUser(me) ? <StaffHomeScreen /> : <StudentHome />;
 }
 
