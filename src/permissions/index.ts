@@ -152,6 +152,17 @@ export function isSuperAdminUser(me: Me | null | undefined): boolean {
   );
 }
 
+export function isHodAccount(me: Me | null | undefined): boolean {
+  const roles = me?.roles ?? [];
+  return roles.some((role) => role.name === 'DEPT_ADMIN' || role.name === 'HOD');
+}
+
+export function isFacultyAccount(me: Me | null | undefined): boolean {
+  if (isHodAccount(me) || isManagementOnlyAccount(me)) return false;
+  const roles = me?.roles ?? [];
+  return roles.some((role) => role.name === 'FACULTY' || role.name === 'ORGANIZER');
+}
+
 export function isParticipantUser(me: Me | null | undefined): boolean {
   if (!me) return false;
   return hasAnyPermission(me.permissions, [

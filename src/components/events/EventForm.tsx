@@ -14,8 +14,8 @@ import { ErrorState } from '@/components/ui/States';
 import { SkeletonForm } from '@/components/ui/Skeleton';
 import { TextField } from '@/components/ui/TextField';
 import { useToast } from '@/components/ui/Toast';
-import { isManagementOnlyAccount } from '@/permissions';
-import { colors, fonts, radii, spacing } from '@/theme';
+import { isFacultyAccount, isHodAccount, isManagementOnlyAccount } from '@/permissions';
+import { colors, fonts, glass, radii, spacing } from '@/theme';
 import { formatCurrency } from '@/lib/format';
 import type { EventSummary } from '@/types/api';
 
@@ -131,6 +131,13 @@ export function EventForm({ mode, initial, onSaved }: EventFormProps) {
   const toast = useToast();
   const { me, can, canForEvent } = useAuth();
   const managementOnly = isManagementOnlyAccount(me);
+  const ownDepartment = me?.department ?? null;
+  const departmentLocked =
+    !managementOnly &&
+    Boolean(ownDepartment) &&
+    (isHodAccount(me) || isFacultyAccount(me));
+  const lockedDepartmentId = ownDepartment?.id ?? initial?.departmentId ?? '';
+  const needsDepartmentQuery = !managementOnly && !departmentLocked;
 
   const categoriesQuery = useQuery({
     queryKey: ['categories', 'active'],
@@ -139,7 +146,7 @@ export function EventForm({ mode, initial, onSaved }: EventFormProps) {
   const departmentsQuery = useQuery({
     queryKey: ['departments', 'active'],
     queryFn: () => departmentsApi.list({ limit: 100, status: 'ACTIVE' }),
-    enabled: !managementOnly || mode === 'edit',
+    enabled: needsDepartmentQuery,
   });
 
   const [title, setTitle] = useState(initial?.title ?? '');
@@ -207,7 +214,9 @@ export function EventForm({ mode, initial, onSaved }: EventFormProps) {
   const effectiveCategoryId = categoryId || categories[0]?.id || '';
   const effectiveDepartmentId = managementOnly
     ? initial?.departmentId ?? ''
-    : departmentId || me?.department?.id || departments[0]?.id || '';
+    : departmentLocked
+      ? lockedDepartmentId
+      : departmentId || me?.department?.id || departments[0]?.id || '';
   const showDepartmentField = !managementOnly || Boolean(initial?.departmentId);
   const effectiveAudience = managementOnly ? 'UNIVERSITY' : audience;
 
@@ -217,7 +226,7 @@ export function EventForm({ mode, initial, onSaved }: EventFormProps) {
       Boolean(initial?.id) &&
       canForEvent('payment:configure', initial?.id, initial?.departmentId));
 
-  if (categoriesQuery.isLoading || (!managementOnly && departmentsQuery.isLoading)) {
+  if (categoriesQuery.isLoading || (needsDepartmentQuery && departmentsQuery.isLoading)) {
     return (
       <Screen>
         <SkeletonForm />
@@ -227,9 +236,9 @@ export function EventForm({ mode, initial, onSaved }: EventFormProps) {
 
   if (
     categoriesQuery.isError ||
-    (!managementOnly && departmentsQuery.isError) ||
+    (needsDepartmentQuery && departmentsQuery.isError) ||
     categories.length === 0 ||
-    (!managementOnly && departments.length === 0)
+    (needsDepartmentQuery && departments.length === 0)
   ) {
     return (
       <Screen>
@@ -361,10 +370,19 @@ export function EventForm({ mode, initial, onSaved }: EventFormProps) {
     id: category.id,
     label: category.name,
   }));
-  const departmentOptions = departments.map((department) => ({
-    id: department.id,
-    label: `${department.code} · ${department.name}`,
-  }));
+  const departmentOptions = departmentLocked
+    ? [
+        {
+          id: lockedDepartmentId,
+          label: ownDepartment
+            ? `${ownDepartment.code} · ${ownDepartment.name}`
+            : 'Your department',
+        },
+      ]
+    : departments.map((department) => ({
+        id: department.id,
+        label: `${department.code} · ${department.name}`,
+      }));
   const audienceOptions = managementOnly
     ? [{ id: 'UNIVERSITY', label: 'University' }]
     : [
@@ -416,14 +434,39 @@ export function EventForm({ mode, initial, onSaved }: EventFormProps) {
         {showDepartmentField ? (
           <View style={styles.field}>
             <Text style={styles.fieldLabel}>
-              {managementOnly ? 'Owning department' : 'Owning department *'}
+              {managementOnly
+                ? 'Owning department'
+                : departmentLocked
+                  ? 'Your department'
+                  : 'Owning department *'}
             </Text>
-            <ChipGroup
-              options={departmentOptions}
-              value={effectiveDepartmentId}
-              onChange={setDepartmentId}
-              error={errors.departmentId}
-            />
+            {departmentLocked ? (
+              <>
+                <View style={styles.lockedDept}>
+                  <Ionicons
+                    name="business-outline"
+                    size={16}
+                    color={colors.brandStrong}
+                  />
+                  <Text style={styles.lockedDeptText} numberOfLines={1}>
+                    {ownDepartment
+                      ? `${ownDepartment.code} · ${ownDepartment.name}`
+                      : 'Your department'}
+                  </Text>
+                  <Text style={styles.lockedDeptTag}>Locked</Text>
+                </View>
+                <Text style={styles.fieldNote}>
+                  Events you create belong to your department.
+                </Text>
+              </>
+            ) : (
+              <ChipGroup
+                options={departmentOptions}
+                value={effectiveDepartmentId}
+                onChange={setDepartmentId}
+                error={errors.departmentId}
+              />
+            )}
           </View>
         ) : null}
         <View style={styles.field}>
@@ -471,6 +514,14 @@ export function EventForm({ mode, initial, onSaved }: EventFormProps) {
           {managementOnly ? (
             <Text style={styles.fieldNote}>
               University-owned event — open to every department.
+            </Text>
+          ) : departmentLocked ? (
+            <Text style={styles.fieldNote}>
+              {effectiveAudience === 'UNIVERSITY'
+                ? 'Open to students from every department.'
+                : effectiveAudience === 'DEPARTMENT'
+                  ? 'Only students in your department can register.'
+                  : 'Your department plus invited guests.'}
             </Text>
           ) : null}
         </View>
@@ -678,6 +729,30 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     color: colors.ink3,
     marginTop: 2,
+  },
+  lockedDept: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.lg,
+    backgroundColor: glass.brandTint,
+    borderWidth: 1,
+    borderColor: glass.brandBorder,
+  },
+  lockedDeptText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: colors.ink,
+  },
+  lockedDeptTag: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    color: colors.brandStrong,
   },
   fieldLabel: { fontFamily: fonts.bold, fontSize: 11.5, fontWeight: '700', color: colors.ink2 },
   chipGroupWrap: { gap: 5 },

@@ -29,61 +29,115 @@ const EDITABLE_STATUSES = [
   'PENDING_HOD_APPROVAL',
   'PENDING_SUPER_ADMIN_APPROVAL',
   'APPROVED',
+  'PUBLISHED',
 ];
 
-const ROLE_OPTIONS: { value: string; label: string; hint: string }[] = [
+interface RoleOption {
+  value: string;
+  label: string;
+  hint: string;
+}
+
+const ROLE_GROUPS: {
+  key: string;
+  label: string;
+  hint: string;
+  roles: RoleOption[];
+}[] = [
   {
-    value: 'EVENT_ORGANIZER',
-    label: 'Event organizer',
-    hint: 'Manages event operations and details',
+    key: 'leadership',
+    label: 'Event leadership',
+    hint: 'Runs the event and coordinates the team',
+    roles: [
+      {
+        value: 'EVENT_ORGANIZER',
+        label: 'Event organizer',
+        hint: 'Full event operations: edits, staff, registrations, check-in and reports',
+      },
+    ],
   },
   {
-    value: 'REGISTRATION_MANAGER',
-    label: 'Registration manager',
-    hint: 'Reviews and approves registrations',
+    key: 'operations',
+    label: 'Operations',
+    hint: 'Registrations, payments, finance and entry scanning',
+    roles: [
+      {
+        value: 'REGISTRATION_MANAGER',
+        label: 'Registration manager',
+        hint: 'Reviews, approves and manages registrations',
+      },
+      {
+        value: 'PAYMENT_VERIFIER',
+        label: 'Payment verifier',
+        hint: 'Verifies or rejects manual payment proofs',
+      },
+      {
+        value: 'FINANCE_MANAGER',
+        label: 'Finance manager',
+        hint: 'Configures payment settings and adds notes',
+      },
+      {
+        value: 'ATTENDANCE_SCANNER',
+        label: 'Attendance scanner',
+        hint: 'Scans tickets and checks in attendees',
+      },
+    ],
   },
   {
-    value: 'PAYMENT_VERIFIER',
-    label: 'Payment verifier',
-    hint: 'Verifies manual payment proofs',
+    key: 'committees',
+    label: 'Committees',
+    hint: 'Committee leads coordinate members and tasks',
+    roles: [
+      {
+        value: 'COMMITTEE_LEAD',
+        label: 'Committee lead',
+        hint: 'Leads committee members and manages tasks',
+      },
+      {
+        value: 'COMMITTEE_MEMBER',
+        label: 'Committee member',
+        hint: 'Completes assigned committee tasks',
+      },
+    ],
   },
   {
-    value: 'FINANCE_MANAGER',
-    label: 'Finance manager',
-    hint: 'Manages payment configuration and notes',
+    key: 'volunteers',
+    label: 'Volunteers',
+    hint: 'The Volunteer Coordinator builds and manages the volunteer team',
+    roles: [
+      {
+        value: 'VOLUNTEER_COORDINATOR',
+        label: 'Volunteer coordinator',
+        hint: 'Adds and removes volunteers for this event',
+      },
+      {
+        value: 'VOLUNTEER',
+        label: 'Volunteer',
+        hint: 'Helps run event duties and tasks',
+      },
+    ],
   },
   {
-    value: 'ATTENDANCE_SCANNER',
-    label: 'Attendance scanner',
-    hint: 'Scans tickets and checks in attendees',
-  },
-  {
-    value: 'COMMITTEE_LEAD',
-    label: 'Committee lead',
-    hint: 'Leads committee members and tasks',
-  },
-  {
-    value: 'COMMITTEE_MEMBER',
-    label: 'Committee member',
-    hint: 'Works on committee tasks',
-  },
-  {
-    value: 'VOLUNTEER_COORDINATOR',
-    label: 'Volunteer coordinator',
-    hint: 'Coordinates event volunteers',
-  },
-  { value: 'VOLUNTEER', label: 'Volunteer', hint: 'Helps run event duties' },
-  {
-    value: 'CERTIFICATE_MANAGER',
-    label: 'Certificate manager',
-    hint: 'Issues and manages certificates',
-  },
-  {
-    value: 'FOOD_MANAGER',
-    label: 'Food manager',
-    hint: 'Manages food operations',
+    key: 'special',
+    label: 'Special duties',
+    hint: 'Certificates and food operations',
+    roles: [
+      {
+        value: 'CERTIFICATE_MANAGER',
+        label: 'Certificate manager',
+        hint: 'Issues and manages event certificates',
+      },
+      {
+        value: 'FOOD_MANAGER',
+        label: 'Food manager',
+        hint: 'Manages food operations for the event',
+      },
+    ],
   },
 ];
+
+const ROLE_OPTIONS = ROLE_GROUPS.flatMap((group) => group.roles);
+const VOLUNTEER_ROLE = ROLE_OPTIONS.find((option) => option.value === 'VOLUNTEER')!;
 
 interface AssignableUser {
   id: string;
@@ -95,9 +149,15 @@ interface AssignableUser {
   roles?: string[];
 }
 
-function roleLabelForValue(value?: string | null, customRole?: { name?: string } | null): string {
+function roleLabelForValue(
+  value?: string | null,
+  customRole?: { name?: string } | null,
+): string {
   if (customRole?.name) return customRole.name;
-  return ROLE_OPTIONS.find((option) => option.value === value)?.label ?? titleCase(value ?? 'Event role');
+  return (
+    ROLE_OPTIONS.find((option) => option.value === value)?.label ??
+    titleCase(value ?? 'Event role')
+  );
 }
 
 export default function EventAssignmentsScreen() {
@@ -122,9 +182,14 @@ export default function EventAssignmentsScreen() {
     enabled: Boolean(eventId),
   });
   const event = eventQuery.data;
-  const canAssign = Boolean(
+  const canManageTeam = Boolean(
     event && canForEvent('event:assign_staff', event.id, event.departmentId),
   );
+  const canCoordinateVolunteers = Boolean(
+    event && canForEvent('volunteer:manage', event.id, event.departmentId),
+  );
+  const canAssign = canManageTeam || canCoordinateVolunteers;
+  const volunteerOnly = canAssign && !canManageTeam;
   const editable = Boolean(event && EDITABLE_STATUSES.includes(event.status));
 
   const assignmentsQuery = useQuery({
@@ -145,8 +210,27 @@ export default function EventAssignmentsScreen() {
   });
 
   const assignments = assignmentsQuery.data ?? [];
+  const visibleAssignments = volunteerOnly
+    ? assignments.filter(
+        (assignment: any) =>
+          assignment.assignmentType === 'VOLUNTEER' && !assignment.customRoleId,
+      )
+    : assignments;
   const users = (usersQuery.data?.data ?? []) as AssignableUser[];
-  const selectedRoleOption = ROLE_OPTIONS.find((option) => option.value === selectedRole);
+  const effectiveRole = volunteerOnly ? 'VOLUNTEER' : selectedRole;
+  const selectedRoleOption = volunteerOnly
+    ? VOLUNTEER_ROLE
+    : ROLE_OPTIONS.find((option) => option.value === selectedRole);
+  const duplicateAssignment = Boolean(
+    selectedUser &&
+      effectiveRole &&
+      assignments.some(
+        (assignment: any) =>
+          assignment.userId === selectedUser.id &&
+          assignment.assignmentType === effectiveRole &&
+          !assignment.customRoleId,
+      ),
+  );
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ['event-assignments', eventId] });
@@ -155,21 +239,27 @@ export default function EventAssignmentsScreen() {
   };
 
   const assign = async () => {
-    if (!eventId || !selectedRole || !selectedUser || assigning) return;
+    if (!eventId || !effectiveRole || !selectedUser || assigning || duplicateAssignment) {
+      return;
+    }
     setAssigning(true);
     try {
       await assignmentsApi.create(String(eventId), {
         userId: selectedUser.id,
-        assignmentType: selectedRole,
+        assignmentType: effectiveRole,
       });
       toast.ok(
-        `${selectedUser.fullName} assigned as ${roleLabelForValue(selectedRole)}.`,
+        volunteerOnly
+          ? `${selectedUser.fullName} added as a volunteer.`
+          : `${selectedUser.fullName} assigned as ${roleLabelForValue(effectiveRole)}.`,
       );
       setSelectedUser(null);
       setSearch('');
       invalidate();
     } catch (error) {
-      toast.error(describeError(error, 'Could not assign the role.'));
+      toast.error(
+        describeError(error, 'Could not assign the role.'),
+      );
     } finally {
       setAssigning(false);
     }
@@ -180,10 +270,12 @@ export default function EventAssignmentsScreen() {
     const name = assignment.user?.fullName ?? 'this person';
     const label = roleLabelForValue(assignment.assignmentType, assignment.customRole);
     const confirmed = await confirm({
-      title: 'Remove role',
-      message: `Remove ${name} as ${label} from this event?`,
-      confirmLabel: 'Remove role',
-      cancelLabel: 'Keep role',
+      title: volunteerOnly ? 'Remove volunteer' : 'Remove role',
+      message: volunteerOnly
+        ? `Remove ${name} from the volunteer team?`
+        : `Remove ${name} as ${label} from this event?`,
+      confirmLabel: volunteerOnly ? 'Remove volunteer' : 'Remove role',
+      cancelLabel: 'Keep',
       danger: true,
       icon: 'person-remove-outline',
     });
@@ -191,7 +283,7 @@ export default function EventAssignmentsScreen() {
     setRemovingId(assignment.id);
     try {
       await assignmentsApi.remove(String(eventId), assignment.id);
-      toast.ok('Role removed.');
+      toast.ok(volunteerOnly ? 'Volunteer removed.' : 'Role removed.');
       invalidate();
     } catch (error) {
       toast.error(describeError(error, 'Could not remove the role.'));
@@ -229,7 +321,7 @@ export default function EventAssignmentsScreen() {
         <Card>
           <AccessDeniedState
             title="Role assignment is not available"
-            message="Managing event roles requires the event:assign_staff permission for this event."
+            message="Managing event roles requires the event:assign_staff permission (or volunteer:manage for volunteers)."
           />
         </Card>
       </Screen>
@@ -252,7 +344,9 @@ export default function EventAssignmentsScreen() {
       <View style={styles.topRow}>
         <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
-          <Text style={styles.topTitle}>Assign roles</Text>
+          <Text style={styles.topTitle}>
+            {volunteerOnly ? 'Volunteer team' : 'Assign roles'}
+          </Text>
           <Text style={styles.topSub} numberOfLines={1}>
             {event.title}
           </Text>
@@ -260,11 +354,31 @@ export default function EventAssignmentsScreen() {
         <Badge label={titleCase(event.status)} tone={statusTone(event.status)} />
       </View>
 
+      <Card tone="surface2" style={styles.chainCard}>
+        <View style={styles.chainIcon}>
+          <Ionicons
+            name={volunteerOnly ? 'people-outline' : 'git-network-outline'}
+            size={18}
+            color={colors.brandStrong}
+          />
+        </View>
+        <View style={styles.chainCopy}>
+          <Text style={styles.chainTitle}>
+            {volunteerOnly ? 'Volunteer Coordinator access' : 'Chain of command'}
+          </Text>
+          <Text style={styles.chainText}>
+            {volunteerOnly
+              ? 'You can add and remove volunteers for this event. Event organizers and department staff handle all other roles.'
+              : 'Event managers assign every role. The Event Organizer runs the team, the Volunteer Coordinator builds the volunteer team, and approvals stay with HOD and Super Admin.'}
+          </Text>
+        </View>
+      </Card>
+
       {!editable ? (
         <Card tone="surface2" style={styles.lockNote}>
           <Ionicons name="lock-closed-outline" size={18} color={colors.ink3} />
           <Text style={styles.lockText}>
-            Roles can only be changed while the event is in draft, review, or approved state.
+            Roles are locked for cancelled, completed, or archived events.
           </Text>
         </Card>
       ) : null}
@@ -272,10 +386,14 @@ export default function EventAssignmentsScreen() {
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <View style={styles.sectionTitleWrap}>
-            <Text style={styles.sectionEyebrow}>CURRENT TEAM</Text>
-            <Text style={styles.sectionTitle}>Assigned roles</Text>
+            <Text style={styles.sectionEyebrow}>
+              {volunteerOnly ? 'VOLUNTEER TEAM' : 'CURRENT TEAM'}
+            </Text>
+            <Text style={styles.sectionTitle}>
+              {volunteerOnly ? 'Volunteers' : 'Assigned roles'}
+            </Text>
           </View>
-          <Badge label={`${assignments.length}`} tone="quiet" dot={false} />
+          <Badge label={`${visibleAssignments.length}`} tone="quiet" dot={false} />
         </View>
 
         {assignmentsQuery.isLoading ? (
@@ -287,17 +405,21 @@ export default function EventAssignmentsScreen() {
               onRetry={() => void assignmentsQuery.refetch()}
             />
           </Card>
-        ) : assignments.length === 0 ? (
+        ) : visibleAssignments.length === 0 ? (
           <Card>
             <EmptyState
-              icon="people-outline"
-              title="No roles assigned yet"
-              message="Assign organizers, registration managers, payment verifiers and scanners below."
+              icon={volunteerOnly ? 'people-outline' : 'people-outline'}
+              title={volunteerOnly ? 'No volunteers yet' : 'No roles assigned yet'}
+              message={
+                volunteerOnly
+                  ? 'Add volunteers for this event using the form below.'
+                  : 'Assign organizers, operations staff, committee members and volunteers below.'
+              }
             />
           </Card>
         ) : (
           <Card padded={false} style={styles.listCard}>
-            {assignments.map((assignment: any, index: number) => {
+            {visibleAssignments.map((assignment: any, index: number) => {
               const label = roleLabelForValue(
                 assignment.assignmentType,
                 assignment.customRole,
@@ -328,9 +450,12 @@ export default function EventAssignmentsScreen() {
                       </Text>
                       <View style={styles.roleBadgeRow}>
                         <Badge label={label} tone="brand" dot={false} />
-                        <Text style={styles.permissionCount}>
-                          {permissionCount} permission{permissionCount === 1 ? '' : 's'}
-                        </Text>
+                        {!volunteerOnly ? (
+                          <Text style={styles.permissionCount}>
+                            {permissionCount} permission
+                            {permissionCount === 1 ? '' : 's'}
+                          </Text>
+                        ) : null}
                       </View>
                       {meta ? (
                         <Text style={styles.assignmentMeta} numberOfLines={2}>
@@ -367,41 +492,70 @@ export default function EventAssignmentsScreen() {
           <View style={styles.sectionHeader}>
             <View style={styles.sectionTitleWrap}>
               <Text style={styles.sectionEyebrow}>ADD TO TEAM</Text>
-              <Text style={styles.sectionTitle}>Assign a new role</Text>
+              <Text style={styles.sectionTitle}>
+                {volunteerOnly ? 'Add a volunteer' : 'Assign a new role'}
+              </Text>
             </View>
           </View>
 
           <Card style={styles.formCard}>
-            <View style={styles.field}>
-              <Text style={styles.fieldLabel}>1. Choose a role *</Text>
-              <View style={styles.chipWrap}>
-                {ROLE_OPTIONS.map((option) => {
-                  const active = selectedRole === option.value;
-                  return (
-                    <PressableScale
-                      key={option.value}
-                      pressedScale={0.95}
-                      onPress={() => setSelectedRole(option.value)}
-                      style={[styles.roleChip, active && styles.roleChipActive]}
-                    >
-                      <Text
-                        style={[styles.roleChipText, active && styles.roleChipTextActive]}
-                      >
-                        {option.label}
-                      </Text>
-                    </PressableScale>
-                  );
-                })}
+            {volunteerOnly ? (
+              <View style={styles.fixedRole}>
+                <View style={styles.fixedRoleIcon}>
+                  <Ionicons name="people-outline" size={17} color={colors.brandStrong} />
+                </View>
+                <View style={styles.fixedRoleCopy}>
+                  <Text style={styles.fixedRoleTitle}>Role: Volunteer</Text>
+                  <Text style={styles.fixedRoleSub}>
+                    Volunteers help with event duties and assigned tasks.
+                  </Text>
+                </View>
               </View>
-              <Text style={styles.roleHint}>
-                {selectedRoleOption
-                  ? selectedRoleOption.hint
-                  : 'Pick the responsibility you want to delegate for this event.'}
-              </Text>
-            </View>
+            ) : (
+              <View style={styles.field}>
+                <Text style={styles.fieldLabel}>1. Choose a role *</Text>
+                {ROLE_GROUPS.map((group) => (
+                  <View key={group.key} style={styles.roleGroup}>
+                    <View style={styles.roleGroupHeader}>
+                      <Text style={styles.roleGroupTitle}>{group.label}</Text>
+                      <Text style={styles.roleGroupHint}>{group.hint}</Text>
+                    </View>
+                    <View style={styles.chipWrap}>
+                      {group.roles.map((option) => {
+                        const active = selectedRole === option.value;
+                        return (
+                          <PressableScale
+                            key={option.value}
+                            pressedScale={0.95}
+                            onPress={() => setSelectedRole(option.value)}
+                            style={[styles.roleChip, active && styles.roleChipActive]}
+                          >
+                            <Text
+                              style={[
+                                styles.roleChipText,
+                                active && styles.roleChipTextActive,
+                              ]}
+                            >
+                              {option.label}
+                            </Text>
+                          </PressableScale>
+                        );
+                      })}
+                    </View>
+                  </View>
+                ))}
+                <Text style={styles.roleHint}>
+                  {selectedRoleOption
+                    ? selectedRoleOption.hint
+                    : 'Pick the responsibility you want to delegate for this event.'}
+                </Text>
+              </View>
+            )}
 
             <View style={styles.field}>
-              <Text style={styles.fieldLabel}>2. Choose a person *</Text>
+              <Text style={styles.fieldLabel}>
+                {volunteerOnly ? 'Choose a volunteer *' : '2. Choose a person *'}
+              </Text>
               <TextField
                 placeholder="Search name, email, student ID or employee ID"
                 icon="search-outline"
@@ -453,7 +607,12 @@ export default function EventAssignmentsScreen() {
                         accessibilityRole="button"
                         accessibilityState={{ selected }}
                       >
-                        <View style={[styles.userAvatar, selected && styles.userAvatarSelected]}>
+                        <View
+                          style={[
+                            styles.userAvatar,
+                            selected && styles.userAvatarSelected,
+                          ]}
+                        >
                           <Text
                             style={[
                               styles.userAvatarText,
@@ -495,24 +654,52 @@ export default function EventAssignmentsScreen() {
               )}
             </View>
 
-            {selectedUser && selectedRole ? (
-              <View style={styles.selectionSummary}>
+            {selectedUser && effectiveRole ? (
+              <View
+                style={[
+                  styles.selectionSummary,
+                  duplicateAssignment && styles.selectionSummaryWarn,
+                ]}
+              >
                 <Text style={styles.selectionText} numberOfLines={2}>
-                  Assign <Text style={styles.selectionStrong}>{selectedUser.fullName}</Text>{' '}
-                  as{' '}
-                  <Text style={styles.selectionStrong}>
-                    {roleLabelForValue(selectedRole)}
-                  </Text>
+                  {volunteerOnly ? (
+                    <>
+                      Add <Text style={styles.selectionStrong}>{selectedUser.fullName}</Text>{' '}
+                      as a <Text style={styles.selectionStrong}>Volunteer</Text>
+                    </>
+                  ) : (
+                    <>
+                      Assign{' '}
+                      <Text style={styles.selectionStrong}>{selectedUser.fullName}</Text>{' '}
+                      as{' '}
+                      <Text style={styles.selectionStrong}>
+                        {roleLabelForValue(effectiveRole)}
+                      </Text>
+                    </>
+                  )}
                 </Text>
+                {duplicateAssignment ? (
+                  <Text style={styles.duplicateText}>
+                    Already assigned to this role on this event.
+                  </Text>
+                ) : null}
               </View>
             ) : null}
 
             <Button
-              label="Assign role"
-              icon="person-add-outline"
+              label={
+                duplicateAssignment
+                  ? 'Already assigned'
+                  : volunteerOnly
+                    ? 'Add volunteer'
+                    : 'Assign role'
+              }
+              icon={volunteerOnly ? 'person-add-outline' : 'person-add-outline'}
               fullWidth
               loading={assigning}
-              disabled={!selectedUser || !selectedRole || assigning}
+              disabled={
+                !selectedUser || !effectiveRole || assigning || duplicateAssignment
+              }
               onPress={() => void assign()}
             />
           </Card>
@@ -527,6 +714,22 @@ const styles = StyleSheet.create({
   topText: { flex: 1, minWidth: 0 },
   topTitle: { fontFamily: fonts.bold, fontSize: 20, fontWeight: '800', color: colors.ink },
   topSub: { fontSize: 11.5, color: colors.ink3, marginTop: 1 },
+
+  chainCard: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+  chainIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: glass.brandTint,
+    borderWidth: 1,
+    borderColor: glass.brandBorder,
+  },
+  chainCopy: { flex: 1, minWidth: 0, gap: 3 },
+  chainTitle: { fontSize: 12.5, fontWeight: '800', color: colors.ink },
+  chainText: { fontSize: 11, lineHeight: 16, color: colors.ink2 },
+
   lockNote: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   lockText: { flex: 1, fontSize: 11.5, lineHeight: 17, color: colors.ink2 },
 
@@ -600,6 +803,33 @@ const styles = StyleSheet.create({
   formCard: { gap: spacing.md },
   field: { gap: 8 },
   fieldLabel: { fontSize: 11.5, fontWeight: '800', color: colors.ink2 },
+  fixedRole: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radii.lg,
+    backgroundColor: glass.brandTint,
+    borderWidth: 1,
+    borderColor: glass.brandBorder,
+  },
+  fixedRoleIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: glass.surfaceStrong,
+    borderWidth: 1,
+    borderColor: glass.border,
+  },
+  fixedRoleCopy: { flex: 1, minWidth: 0, gap: 2 },
+  fixedRoleTitle: { fontSize: 12.5, fontWeight: '800', color: colors.ink },
+  fixedRoleSub: { fontSize: 11, lineHeight: 15.5, color: colors.ink2 },
+  roleGroup: { gap: 6, marginTop: 2 },
+  roleGroupHeader: { gap: 1 },
+  roleGroupTitle: { fontSize: 11, fontWeight: '800', color: colors.ink },
+  roleGroupHint: { fontSize: 10, color: colors.ink3 },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   roleChip: {
     minHeight: 34,
@@ -666,7 +896,13 @@ const styles = StyleSheet.create({
     backgroundColor: glass.brandTint,
     borderWidth: 1,
     borderColor: glass.brandBorder,
+    gap: 3,
+  },
+  selectionSummaryWarn: {
+    backgroundColor: 'rgba(175,52,32,0.08)',
+    borderColor: 'rgba(175,52,32,0.18)',
   },
   selectionText: { fontSize: 12, lineHeight: 17, color: colors.ink2 },
   selectionStrong: { fontWeight: '800', color: colors.ink },
+  duplicateText: { fontSize: 11, fontWeight: '700', color: colors.badInk },
 });

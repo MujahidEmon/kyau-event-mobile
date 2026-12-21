@@ -17,7 +17,8 @@ import { EventCard } from '@/components/events/EventCard';
 import { StudentHome } from '@/components/student/StudentHome';
 import { AdminHome } from '@/components/admin/AdminHome';
 import { SuperAdminHome } from '@/components/admin/SuperAdminHome';
-import { isStaffUser, isSuperAdminUser } from '@/permissions';
+import { DepartmentHome } from '@/components/staff/DepartmentHome';
+import { isFacultyAccount, isHodAccount, isStaffUser, isSuperAdminUser } from '@/permissions';
 import { colors, fonts, radii, spacing } from '@/theme';
 import { formatDate, initials, statusTone, titleCase } from '@/lib/format';
 import { useNow } from '@/hooks/use-now';
@@ -404,6 +405,12 @@ export default function HomeScreen() {
   }
   if (roleNames.includes('ADMIN')) {
     return <AdminHome />;
+  }
+  if (isHodAccount(me)) {
+    return <DepartmentHome mode="hod" />;
+  }
+  if (isFacultyAccount(me)) {
+    return <DepartmentHome mode="faculty" />;
   }
   return isStaffUser(me) ? <StaffHomeScreen /> : <StudentHome />;
 }

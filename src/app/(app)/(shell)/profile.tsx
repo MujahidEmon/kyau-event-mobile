@@ -125,6 +125,21 @@ export default function ProfileScreen() {
       </Card>
 
       <Card style={styles.menuCard} padded={false}>
+        <PressableScale
+          pressedScale={0.985}
+          style={styles.actionRow}
+          onPress={() => router.push('/my-roles' as never)}
+        >
+          <View style={styles.menuIcon}>
+            <Ionicons name="id-card-outline" size={18} color={colors.brandStrong} />
+          </View>
+          <View style={styles.menuBody}>
+            <Text style={styles.menuTitle}>My event roles</Text>
+            <Text style={styles.menuSub}>Assigned duties and event tools.</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.ink4} />
+        </PressableScale>
+        <View style={styles.divider} />
         {canViewAttendance ? (
           <>
             <PressableScale pressedScale={0.985} style={styles.actionRow} onPress={() => router.push('/attendance')}>

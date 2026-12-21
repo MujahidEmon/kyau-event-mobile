@@ -1,7 +1,7 @@
 import type { Ionicons } from '@expo/vector-icons';
 import type { Me } from '@/types/api';
 import { colors } from '@/theme';
-import { isStaffUser, isSuperAdminUser } from '@/permissions';
+import { isFacultyAccount, isHodAccount, isStaffUser, isSuperAdminUser } from '@/permissions';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -79,7 +79,8 @@ export function getPrimaryTabs(me: Me | null): PrimaryTab[] {
   const superAdmin = isSuperAdminUser(me) || roleNames.includes('SUPER_ADMIN');
   if (superAdmin) return [home, manage, approvals, profile];
   if (roleNames.includes('ADMIN')) return [home, manage, myEvents, profile];
-  // HOD / faculty workspace is being designed separately; keep the shared staff tab for now.
+  if (isHodAccount(me)) return [home, manage, approvals, profile];
+  if (isFacultyAccount(me)) return [home, manage, myEvents, profile];
   return [home, manage, events, profile];
 }
 
@@ -150,6 +151,14 @@ export const QUICK_ACTIONS: QuickAction[] = [
     color: colors.infoInk,
     route: '/venues',
     allPermissions: ['venue:read', 'registration:read_self'],
+  },
+  {
+    key: 'my-roles',
+    label: 'My roles',
+    icon: 'id-card-outline',
+    color: colors.infoInk,
+    route: '/my-roles',
+    anyPermissions: ['volunteer:manage', 'event:assign_staff'],
   },
   {
     key: 'manage-events',

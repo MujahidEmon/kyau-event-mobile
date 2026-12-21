@@ -227,7 +227,7 @@ export default function ManageEventDetailScreen() {
       label: 'Assign event roles',
       icon: 'people-circle-outline' as const,
       route: `/manage/event/${event.id}/assignments`,
-      allowed: canAnyForEvent(['event:assign_staff'], event.id, departmentId),
+      allowed: canAnyForEvent(['event:assign_staff', 'volunteer:manage'], event.id, departmentId),
     },
     {
       key: 'payments',
