@@ -46,7 +46,7 @@ export default function ProfileScreen() {
   const roles = me.roles?.map((role) => titleCase(role.name)).join(' · ') || 'Member';
 
   return (
-    <Screen refreshing={false} onRefresh={() => void refresh()}>
+    <Screen withTabBar refreshing={false} onRefresh={() => void refresh()}>
       <View style={styles.pageHeader}>
         <Text style={styles.pageTitle}>Profile</Text>
         <Text style={styles.pageSub}>Your university events account</Text>

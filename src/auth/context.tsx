@@ -12,11 +12,10 @@ import { authApi } from '@/api/endpoints';
 import { refreshSession, setSessionExpiredHandler } from '@/api/client';
 import { describeError } from '@/api/errors';
 import {
-  canAnyForEvent,
   canForEvent,
-  hasAllPermissions,
-  hasAnyPermission,
   hasPermission,
+  isManagementOnlyAccount,
+  isParticipantPermission,
 } from '@/permissions';
 import { unregisterCurrentPushToken } from '@/notifications/push';
 import { tokenStore } from './token-store';
@@ -137,6 +136,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AuthContextValue>(() => {
     const permissions = me?.permissions ?? [];
+    const managementOnly = isManagementOnlyAccount(me);
+    const allow = (permission: string) =>
+      !(managementOnly && isParticipantPermission(permission));
+    const can = (permission: string) =>
+      allow(permission) && hasPermission(permissions, permission);
+    const canAny = (keys: string[]) => keys.some((key) => can(key));
+    const canAll = (keys: string[]) => keys.every((key) => can(key));
+    const canEvent = (permission: string, eventId?: string | null, departmentId?: string | null) =>
+      allow(permission) ? canForEvent(me, permission, eventId, departmentId) : false;
     return {
       status,
       me,
@@ -145,13 +153,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut,
       reconnect,
       refreshMe,
-      can: (permission) => hasPermission(permissions, permission),
-      canAny: (keys) => hasAnyPermission(permissions, keys),
-      canAll: (keys) => hasAllPermissions(permissions, keys),
-      canForEvent: (permission, eventId, departmentId) =>
-        canForEvent(me, permission, eventId, departmentId),
+      can,
+      canAny,
+      canAll,
+      canForEvent: canEvent,
       canAnyForEvent: (keys, eventId, departmentId) =>
-        canAnyForEvent(me, keys, eventId, departmentId),
+        keys.some((key) => canEvent(key, eventId, departmentId)),
     };
   }, [status, me, bootError, signIn, signOut, reconnect, refreshMe]);
 

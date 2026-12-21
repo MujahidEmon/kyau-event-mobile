@@ -25,6 +25,7 @@ import {
 } from '@/components/registration/PaymentForm';
 import { colors, fonts, radii, spacing } from '@/theme';
 import { formatCurrency, formatDateTime, initials, titleCase } from '@/lib/format';
+import { isManagementOnlyAccount } from '@/permissions';
 import { newIdempotencyKey } from '@/lib/idempotency';
 import { useNow } from '@/hooks/use-now';
 import type { PickedFile } from '@/lib/pickers';
@@ -53,8 +54,9 @@ type SubmitResult = {
 export default function RegisterScreen() {
   const { eventId } = useLocalSearchParams<{ eventId: string }>();
   const router = useRouter();
-  const { me, can } = useAuth();
+  const { me, can, canForEvent } = useAuth();
   const id = Array.isArray(eventId) ? eventId[0] : eventId;
+  const managementOnly = isManagementOnlyAccount(me);
   const canRegister = can('registration:create_self');
 
   const eventQuery = useQuery({
@@ -81,7 +83,11 @@ export default function RegisterScreen() {
         <Card>
           <AccessDeniedState
             title="Registration is not available to you"
-            message="Your account cannot register for events. Student and participant accounts can register through the mobile app."
+            message={
+              managementOnly
+                ? 'Admin and Super Admin accounts are management-only and cannot register for events.'
+                : 'Your account cannot register for events. Participant accounts can register through the mobile app.'
+            }
             onBack={() => router.back()}
           />
         </Card>
@@ -115,11 +121,29 @@ export default function RegisterScreen() {
 
   if (!me) return null;
 
+  const event = eventQuery.data;
+  const managesEvent =
+    canForEvent('event:update', event.id, event.departmentId) ||
+    canForEvent('event:assign_staff', event.id, event.departmentId);
+  if (managesEvent) {
+    return (
+      <Screen>
+        <Card>
+          <AccessDeniedState
+            title="Organizers cannot register"
+            message="You manage this event. Organizers cannot register for their own events."
+            onBack={() => router.back()}
+          />
+        </Card>
+      </Screen>
+    );
+  }
+
   const fields = fieldsQuery.data?.data ?? [];
 
   return (
     <RegistrationWizard
-      event={eventQuery.data}
+      event={event}
       fields={fields}
       me={me}
       initialDraft={draftQuery.data ?? null}

@@ -237,7 +237,8 @@ export function AppChrome({ children }: { children?: ReactNode }) {
   const firstTwo = tabs.slice(0, 2);
   const lastTwo = tabs.slice(2);
   const safeBottom = Math.max(insets.bottom, 0);
-  const bottomOffset = isExpanded ? safeBottom + 88 : safeBottom + TAB_BAR_HEIGHT;
+  const navBottom = Math.max(safeBottom, 8) + 6;
+  const bottomOffset = isExpanded ? safeBottom + 88 : navBottom + TAB_BAR_HEIGHT;
 
   return (
     <View style={styles.root}>
@@ -291,8 +292,8 @@ export function AppChrome({ children }: { children?: ReactNode }) {
           <BlurTargetView ref={blurTargetRef} style={styles.compactContent}>
             {children ?? <Slot />}
           </BlurTargetView>
-          <View pointerEvents="box-none" style={styles.navWrap}>
-            <View style={[styles.tabbar, { paddingBottom: safeBottom }]}>
+          <View pointerEvents="box-none" style={[styles.navWrap, { bottom: navBottom }]}>
+            <View style={styles.tabbar}>
               <View style={styles.tabRow}>
                 {firstTwo.map((tab) => (
                   <TabButton
@@ -369,16 +370,13 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 12,
     right: 12,
-    bottom: 0,
     paddingTop: 24,
     zIndex: 40,
     elevation: 12,
   },
   tabbar: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
+    height: TAB_BAR_HEIGHT,
+    borderRadius: 24,
     backgroundColor: '#FFFFFF',
     shadowColor: colors.ink,
     shadowOpacity: 0.16,

@@ -30,17 +30,11 @@ export function canForEvent(
   departmentId?: string | null,
 ): boolean {
   if (!me) return false;
-  if (hasPermission(me.permissions, required)) return true;
   const scopes = me.scopes;
-  if (!scopes) return false;
-  if (eventId) {
-    const grants = scopes.events?.[eventId];
-    if (grants?.some((granted) => permissionMatches(granted, required))) return true;
-  }
-  if (departmentId) {
-    const grants = scopes.departments?.[departmentId];
-    if (grants?.some((granted) => permissionMatches(granted, required))) return true;
-  }
+  if (!scopes) return hasPermission(me.permissions, required);
+  if (hasPermission(scopes.global ?? [], required)) return true;
+  if (eventId && hasPermission(scopes.events?.[eventId] ?? [], required)) return true;
+  if (departmentId && hasPermission(scopes.departments?.[departmentId] ?? [], required)) return true;
   return false;
 }
 
@@ -127,6 +121,25 @@ export const STAFF_PERMISSION_KEYS = [
 export function isStaffUser(me: Me | null | undefined): boolean {
   if (!me) return false;
   return hasAnyPermission(me.permissions, [...STAFF_PERMISSION_KEYS]);
+}
+
+export const PARTICIPANT_PERMISSION_KEYS = [
+  'registration:create_self',
+  'registration:read_self',
+  'registration:cancel_self',
+  'payment:submit_self',
+  'payment:read_self',
+  'certificate:read_self',
+  'feedback:submit_self',
+] as const;
+
+export function isManagementOnlyAccount(me: Me | null | undefined): boolean {
+  const roles = me?.roles ?? [];
+  return roles.some((role) => role.name === 'ADMIN' || role.name === 'SUPER_ADMIN');
+}
+
+export function isParticipantPermission(permission: string): boolean {
+  return (PARTICIPANT_PERMISSION_KEYS as readonly string[]).includes(permission);
 }
 
 export function isSuperAdminUser(me: Me | null | undefined): boolean {

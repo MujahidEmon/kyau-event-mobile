@@ -127,7 +127,7 @@ export default function TicketsScreen() {
 
   if (!canViewTickets) {
     return (
-      <Screen>
+      <Screen withTabBar>
         <Card>
           <AccessDeniedState
             title="Tickets are not available to you"
@@ -140,6 +140,7 @@ export default function TicketsScreen() {
 
   return (
     <Screen
+      withTabBar
       refreshing={registrationsQuery.isRefetching}
       onRefresh={() => void registrationsQuery.refetch()}
     >

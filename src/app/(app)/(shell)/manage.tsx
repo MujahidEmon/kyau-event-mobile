@@ -153,7 +153,7 @@ export default function ManageScreen() {
   };
 
   return (
-    <Screen>
+    <Screen withTabBar>
       <View style={styles.pageHeader}>
         <Text style={styles.pageTitle}>Manage</Text>
         <Text style={styles.pageSub}>

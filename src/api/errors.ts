@@ -36,6 +36,11 @@ const DEFAULT_MESSAGES: Record<string, string> = {
   capacity_exceeded: 'This event is full.',
   ticket_already_used: 'This ticket was already used for check-in.',
   feature_unavailable: 'This feature is not available yet.',
+  admin_registration_not_allowed:
+    'Admin and Super Admin accounts are management-only and cannot register for events.',
+  organizer_registration_not_allowed:
+    'Organizers cannot register for events they manage.',
+  faculty_registration_disabled: 'Faculty registration is not enabled for this event.',
 };
 
 export function toApiError(error: unknown): ApiError {

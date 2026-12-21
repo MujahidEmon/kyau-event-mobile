@@ -14,6 +14,7 @@ import { SkeletonDetail } from '@/components/ui/Skeleton';
 import { colors, fonts, radii, spacing } from '@/theme';
 import { formatCurrency, formatDateTime, statusTone, titleCase } from '@/lib/format';
 import { useNow } from '@/hooks/use-now';
+import { isManagementOnlyAccount } from '@/permissions';
 
 const LOGO = require('@/assets/images/logo.png');
 
@@ -42,7 +43,7 @@ function InfoRow({
 export default function EventDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { can } = useAuth();
+  const { me, can, canForEvent } = useAuth();
   const now = useNow();
 
   const eventQuery = useQuery({
@@ -74,7 +75,11 @@ export default function EventDetailScreen() {
 
   const event = eventQuery.data;
   const paid = Boolean(event.paymentConfig?.isPaid);
-  const canRegister = can('registration:create_self');
+  const managementOnly = isManagementOnlyAccount(me);
+  const managesEvent =
+    canForEvent('event:update', event.id, event.departmentId) ||
+    canForEvent('event:assign_staff', event.id, event.departmentId);
+  const canRegister = can('registration:create_self') && !managesEvent;
   const seatsLeft =
     event.capacity !== null && event.capacity !== undefined
       ? Math.max(event.capacity - (event.registeredCount ?? 0), 0)
@@ -180,7 +185,29 @@ export default function EventDetailScreen() {
         </Card>
       ) : null}
 
-      {canRegister ? (
+      {managesEvent ? (
+        <Card tone="surface2" style={styles.roleCard}>
+          <View style={styles.roleNoteRow}>
+            <Ionicons name="briefcase-outline" size={18} color={colors.brandStrong} />
+            <Text style={styles.roleNoteText}>
+              You manage this event. Organizers cannot register for their own events.
+            </Text>
+          </View>
+          <Button
+            label="Open in Manage"
+            icon="settings-outline"
+            variant="secondary"
+            fullWidth
+            onPress={() => router.push(`/manage/event/${event.id}` as never)}
+          />
+        </Card>
+      ) : managementOnly ? (
+        <Card tone="surface2">
+          <Text style={styles.staffNote}>
+            Management account — event registration is available to participant accounts only.
+          </Text>
+        </Card>
+      ) : canRegister ? (
         <Button
           label={
             registrationOpen
@@ -197,8 +224,8 @@ export default function EventDetailScreen() {
       ) : (
         <Card tone="surface2">
           <Text style={styles.staffNote}>
-            Sign in as a participant to register. Staff management tools are available from the
-            Manage tab.
+            Registration is not available for this account. Staff management tools are available
+            from the Manage tab.
           </Text>
         </Card>
       )}
@@ -293,4 +320,7 @@ const styles = StyleSheet.create({
   },
   paymentNoteText: { flex: 1, fontSize: 11.5, lineHeight: 17, color: colors.infoInk },
   staffNote: { fontSize: 12, lineHeight: 18, color: colors.ink3, textAlign: 'center' },
+  roleCard: { gap: spacing.md },
+  roleNoteRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
+  roleNoteText: { flex: 1, fontSize: 12.5, lineHeight: 18, color: colors.ink2 },
 });

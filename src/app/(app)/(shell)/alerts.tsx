@@ -61,6 +61,7 @@ export default function AlertsScreen() {
 
   return (
     <Screen
+      withTabBar
       refreshing={notificationsQuery.isRefetching}
       onRefresh={() => void notificationsQuery.refetch()}
     >

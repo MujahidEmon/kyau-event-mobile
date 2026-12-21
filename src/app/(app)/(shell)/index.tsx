@@ -153,7 +153,7 @@ export default function HomeScreen() {
   };
 
   return (
-    <Screen refreshing={refreshing} onRefresh={refresh}>
+    <Screen withTabBar refreshing={refreshing} onRefresh={refresh}>
       <View style={styles.header}>
         <View style={styles.avatar}>
           <Text style={styles.avatarText}>{initials(me?.fullName)}</Text>
