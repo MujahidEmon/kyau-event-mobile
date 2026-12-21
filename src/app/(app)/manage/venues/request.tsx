@@ -129,9 +129,7 @@ function VenueRequestForm({ eventId }: { eventId: string }) {
   return (
     <Screen>
       <View style={styles.topRow}>
-        <Pressable onPress={() => router.back()} style={styles.backButton} accessibilityLabel="Go back">
-          <Ionicons name="chevron-back" size={21} color={colors.ink} />
-        </Pressable>
+        <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle}>Request a venue</Text>
           <Text style={styles.topSub} numberOfLines={1}>

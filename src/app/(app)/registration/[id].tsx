@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -335,13 +335,7 @@ export default function RegistrationDetailScreen() {
   return (
     <Screen refreshing={registrationQuery.isRefetching} onRefresh={refresh}>
       <View style={styles.topRow}>
-        <Pressable
-          onPress={() => router.back()}
-          style={styles.backButton}
-          accessibilityLabel="Go back"
-        >
-          <Ionicons name="chevron-back" size={21} color={colors.ink} />
-        </Pressable>
+        <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle}>Registration</Text>
           <Text style={styles.topSub}>

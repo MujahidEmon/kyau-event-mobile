@@ -1,5 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { StyleSheet, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { attendanceApi } from '@/api/endpoints';
@@ -12,7 +11,6 @@ import { colors, fonts, spacing } from '@/theme';
 import { formatDateTime, titleCase } from '@/lib/format';
 
 export default function AttendanceHistoryScreen() {
-  const router = useRouter();
   const attendanceQuery = useQuery({
     queryKey: ['attendance', 'me'],
     queryFn: () => attendanceApi.mine({ limit: 50 }),
@@ -26,9 +24,7 @@ export default function AttendanceHistoryScreen() {
       onRefresh={() => void attendanceQuery.refetch()}
     >
       <View style={styles.topRow}>
-        <Pressable onPress={() => router.back()} style={styles.backButton} accessibilityLabel="Go back">
-          <Ionicons name="chevron-back" size={21} color={colors.ink} />
-        </Pressable>
+        <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle}>My attendance</Text>
           <Text style={styles.topSub}>Events you checked in to</Text>

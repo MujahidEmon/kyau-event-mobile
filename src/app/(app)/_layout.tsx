@@ -5,6 +5,7 @@ import { useAuth } from '@/auth/context';
 import { Button } from '@/components/ui/Button';
 import { ErrorState, LoadingState } from '@/components/ui/States';
 import { PushBridge } from '@/notifications/push-bridge';
+import { AppChrome } from '@/components/navigation/AppChrome';
 import { colors, spacing } from '@/theme';
 
 export default function AppLayout() {
@@ -38,13 +39,15 @@ export default function AppLayout() {
   return (
     <>
       <PushBridge />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: colors.canvas },
-          animation: 'slide_from_right',
-        }}
-      />
+      <AppChrome>
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: colors.canvas },
+            animation: 'slide_from_right',
+          }}
+        />
+      </AppChrome>
     </>
   );
 }

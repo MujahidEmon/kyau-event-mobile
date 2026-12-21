@@ -146,7 +146,12 @@ export default function AlertsScreen() {
 }
 
 const styles = StyleSheet.create({
-  pageHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  pageHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingLeft: 48,
+  },
   headerText: { flex: 1, minWidth: 0 },
   pageTitle: {
     fontFamily: fonts.bold,

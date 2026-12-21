@@ -19,7 +19,7 @@ interface ScreenProps {
   onRefresh?: () => void;
   contentStyle?: StyleProp<ViewStyle>;
   bottomInset?: number;
-  /** Reserve space for the floating shell tab bar (only shell screens). */
+  /** Reserve space for the floating tab bar (present on all app screens). */
   withTabBar?: boolean;
 }
 
@@ -30,12 +30,13 @@ export function Screen({
   onRefresh,
   contentStyle,
   bottomInset,
-  withTabBar = false,
+  withTabBar = true,
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const safeBottom = Math.max(insets.bottom, 0);
+  const tabBarInset = withTabBar ? safeBottom + TAB_BAR_HEIGHT + 28 : 24;
   const resolvedBottomInset =
-    bottomInset ?? safeBottom + (withTabBar ? TAB_BAR_HEIGHT + 28 : 24);
+    bottomInset !== undefined ? Math.max(bottomInset, tabBarInset) : tabBarInset;
 
   return (
     <SafeAreaView edges={['top']} style={styles.root}>

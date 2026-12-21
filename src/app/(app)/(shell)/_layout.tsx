@@ -1,5 +1,5 @@
-import { AppChrome } from '@/components/navigation/AppChrome';
+import { Slot } from 'expo-router';
 
 export default function ShellLayout() {
-  return <AppChrome />;
+  return <Slot />;
 }

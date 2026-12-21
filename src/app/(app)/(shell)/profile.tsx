@@ -179,7 +179,7 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  pageHeader: { gap: 2 },
+  pageHeader: { gap: 2, paddingLeft: 48 },
   pageTitle: {
     fontFamily: fonts.bold,
     fontSize: 24,

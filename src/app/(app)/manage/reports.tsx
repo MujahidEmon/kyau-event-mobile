@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -75,7 +75,6 @@ function StatusList({ data }: { data: Record<string, number> }) {
 }
 
 function EventReports({ eventId }: { eventId: string }) {
-  const router = useRouter();
   const toast = useToast();
   const { canForEvent } = useAuth();
   const [exporting, setExporting] = useState(false);
@@ -160,13 +159,7 @@ function EventReports({ eventId }: { eventId: string }) {
   return (
     <Screen refreshing={refreshing} onRefresh={refresh}>
       <View style={styles.topRow}>
-        <Pressable
-          onPress={() => router.back()}
-          style={styles.backButton}
-          accessibilityLabel="Go back"
-        >
-          <Ionicons name="chevron-back" size={21} color={colors.ink} />
-        </Pressable>
+        <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle}>Reports</Text>
           <Text style={styles.topSub} numberOfLines={1}>

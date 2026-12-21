@@ -1,4 +1,4 @@
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -108,9 +108,7 @@ export default function EventDetailScreen() {
   return (
     <Screen>
       <View style={styles.topRow}>
-        <Pressable onPress={() => router.back()} style={styles.backButton} accessibilityLabel="Go back">
-          <Ionicons name="chevron-back" size={21} color={colors.ink} />
-        </Pressable>
+        <View style={{ width: 40, height: 40 }} />
         <Text style={styles.topLabel} numberOfLines={1}>
           {event.category?.name ?? 'Event details'}
         </Text>

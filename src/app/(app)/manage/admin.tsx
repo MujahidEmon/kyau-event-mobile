@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { categoriesApi, departmentsApi, usersApi } from '@/api/endpoints';
@@ -20,7 +19,6 @@ import { initials, statusTone, titleCase } from '@/lib/format';
 type AdminTab = 'users' | 'departments' | 'categories';
 
 export default function AdminConfigScreen() {
-  const router = useRouter();
   const queryClient = useQueryClient();
   const toast = useToast();
   const { can } = useAuth();
@@ -141,9 +139,7 @@ export default function AdminConfigScreen() {
   return (
     <Screen refreshing={refreshing} onRefresh={refresh}>
       <View style={styles.topRow}>
-        <Pressable onPress={() => router.back()} style={styles.backButton} accessibilityLabel="Go back">
-          <Ionicons name="chevron-back" size={21} color={colors.ink} />
-        </Pressable>
+        <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle}>Administration</Text>
           <Text style={styles.topSub}>Users, departments and categories</Text>

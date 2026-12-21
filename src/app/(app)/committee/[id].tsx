@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { committeesApi } from '@/api/endpoints';
@@ -20,7 +20,6 @@ const TASK_STATUSES = ['TODO', 'IN_PROGRESS', 'BLOCKED', 'DONE'];
 export default function CommitteeDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const committeeId = Array.isArray(id) ? id[0] : id;
-  const router = useRouter();
   const queryClient = useQueryClient();
   const toast = useToast();
   const { me, canForEvent } = useAuth();
@@ -87,9 +86,7 @@ export default function CommitteeDetailScreen() {
       }}
     >
       <View style={styles.topRow}>
-        <Pressable onPress={() => router.back()} style={styles.backButton} accessibilityLabel="Go back">
-          <Ionicons name="chevron-back" size={21} color={colors.ink} />
-        </Pressable>
+        <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle} numberOfLines={1}>
             {committee.name || titleCase(committee.type)}

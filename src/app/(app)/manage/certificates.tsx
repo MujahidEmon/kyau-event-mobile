@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { StyleSheet, Switch, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -166,7 +166,6 @@ function CertificateConfigEditor({
 }
 
 function EventCertificates({ eventId }: { eventId: string }) {
-  const router = useRouter();
   const queryClient = useQueryClient();
   const toast = useToast();
   const { canForEvent } = useAuth();
@@ -301,9 +300,7 @@ function EventCertificates({ eventId }: { eventId: string }) {
       }}
     >
       <View style={styles.topRow}>
-        <Pressable onPress={() => router.back()} style={styles.backButton} accessibilityLabel="Go back">
-          <Ionicons name="chevron-back" size={21} color={colors.ink} />
-        </Pressable>
+        <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle}>Certificates</Text>
           <Text style={styles.topSub} numberOfLines={1}>

@@ -14,6 +14,7 @@ import { ErrorState } from '@/components/ui/States';
 import { SkeletonForm } from '@/components/ui/Skeleton';
 import { TextField } from '@/components/ui/TextField';
 import { useToast } from '@/components/ui/Toast';
+import { isManagementOnlyAccount } from '@/permissions';
 import { colors, fonts, radii, spacing } from '@/theme';
 import { formatCurrency } from '@/lib/format';
 import type { EventSummary } from '@/types/api';
@@ -129,6 +130,7 @@ export function EventForm({ mode, initial, onSaved }: EventFormProps) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const { me, can, canForEvent } = useAuth();
+  const managementOnly = isManagementOnlyAccount(me);
 
   const categoriesQuery = useQuery({
     queryKey: ['categories', 'active'],
@@ -137,13 +139,14 @@ export function EventForm({ mode, initial, onSaved }: EventFormProps) {
   const departmentsQuery = useQuery({
     queryKey: ['departments', 'active'],
     queryFn: () => departmentsApi.list({ limit: 100, status: 'ACTIVE' }),
+    enabled: !managementOnly || mode === 'edit',
   });
 
   const [title, setTitle] = useState(initial?.title ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
   const [categoryId, setCategoryId] = useState(initial?.categoryId ?? '');
   const [departmentId, setDepartmentId] = useState(
-    initial?.departmentId ?? me?.department?.id ?? '',
+    initial?.departmentId ?? (managementOnly ? '' : me?.department?.id ?? ''),
   );
   const [visibility, setVisibility] = useState(initial?.visibility ?? 'PUBLIC');
   const [audience, setAudience] = useState<string>(initial?.audience ?? 'UNIVERSITY');
@@ -202,8 +205,11 @@ export function EventForm({ mode, initial, onSaved }: EventFormProps) {
     (departmentsQuery.data?.data as DepartmentOption[] | undefined) ?? [];
 
   const effectiveCategoryId = categoryId || categories[0]?.id || '';
-  const effectiveDepartmentId =
-    departmentId || me?.department?.id || departments[0]?.id || '';
+  const effectiveDepartmentId = managementOnly
+    ? initial?.departmentId ?? ''
+    : departmentId || me?.department?.id || departments[0]?.id || '';
+  const showDepartmentField = !managementOnly || Boolean(initial?.departmentId);
+  const effectiveAudience = managementOnly ? 'UNIVERSITY' : audience;
 
   const canConfigurePayment =
     can('payment:configure') ||
@@ -211,7 +217,7 @@ export function EventForm({ mode, initial, onSaved }: EventFormProps) {
       Boolean(initial?.id) &&
       canForEvent('payment:configure', initial?.id, initial?.departmentId));
 
-  if (categoriesQuery.isLoading || departmentsQuery.isLoading) {
+  if (categoriesQuery.isLoading || (!managementOnly && departmentsQuery.isLoading)) {
     return (
       <Screen>
         <SkeletonForm />
@@ -221,9 +227,9 @@ export function EventForm({ mode, initial, onSaved }: EventFormProps) {
 
   if (
     categoriesQuery.isError ||
-    departmentsQuery.isError ||
+    (!managementOnly && departmentsQuery.isError) ||
     categories.length === 0 ||
-    departments.length === 0
+    (!managementOnly && departments.length === 0)
   ) {
     return (
       <Screen>
@@ -244,7 +250,9 @@ export function EventForm({ mode, initial, onSaved }: EventFormProps) {
     if (title.trim().length < 3) next.title = 'Title must be at least 3 characters.';
     if (!description.trim()) next.description = 'Description is required.';
     if (!effectiveCategoryId) next.categoryId = 'Choose a category.';
-    if (!effectiveDepartmentId) next.departmentId = 'Choose a department.';
+    if (!managementOnly && !effectiveDepartmentId) {
+      next.departmentId = 'Choose a department.';
+    }
     if (!startAt) next.startAt = 'Start date and time is required.';
     if (!endAt) next.endAt = 'End date and time is required.';
     if (!registrationOpenAt) next.registrationOpenAt = 'Registration open time is required.';
@@ -283,9 +291,11 @@ export function EventForm({ mode, initial, onSaved }: EventFormProps) {
       title: title.trim(),
       description: description.trim(),
       categoryId: effectiveCategoryId,
-      departmentId: effectiveDepartmentId,
+      ...(!managementOnly && effectiveDepartmentId
+        ? { departmentId: effectiveDepartmentId }
+        : {}),
       visibility,
-      audience,
+      audience: effectiveAudience,
       timezone: 'Asia/Dhaka',
       startAt: startAt.toISOString(),
       endAt: endAt.toISOString(),
@@ -355,17 +365,18 @@ export function EventForm({ mode, initial, onSaved }: EventFormProps) {
     id: department.id,
     label: `${department.code} · ${department.name}`,
   }));
+  const audienceOptions = managementOnly
+    ? [{ id: 'UNIVERSITY', label: 'University' }]
+    : [
+        { id: 'UNIVERSITY', label: 'University' },
+        { id: 'DEPARTMENT', label: 'Department only' },
+        { id: 'DEPARTMENT_AND_GUESTS', label: 'Department + guests' },
+      ];
 
   return (
     <Screen bottomInset={96}>
       <View style={styles.topRow}>
-        <Pressable
-          onPress={() => router.back()}
-          style={styles.backButton}
-          accessibilityLabel="Go back"
-        >
-          <Ionicons name="chevron-back" size={21} color={colors.ink} />
-        </Pressable>
+        <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle}>
             {mode === 'edit' ? 'Edit event' : 'Create event'}
@@ -402,15 +413,19 @@ export function EventForm({ mode, initial, onSaved }: EventFormProps) {
             error={errors.categoryId}
           />
         </View>
-        <View style={styles.field}>
-          <Text style={styles.fieldLabel}>Owning department *</Text>
-          <ChipGroup
-            options={departmentOptions}
-            value={effectiveDepartmentId}
-            onChange={setDepartmentId}
-            error={errors.departmentId}
-          />
-        </View>
+        {showDepartmentField ? (
+          <View style={styles.field}>
+            <Text style={styles.fieldLabel}>
+              {managementOnly ? 'Owning department' : 'Owning department *'}
+            </Text>
+            <ChipGroup
+              options={departmentOptions}
+              value={effectiveDepartmentId}
+              onChange={setDepartmentId}
+              error={errors.departmentId}
+            />
+          </View>
+        ) : null}
         <View style={styles.field}>
           <Text style={styles.fieldLabel}>Visibility</Text>
           <View style={styles.chipGroup}>
@@ -436,16 +451,14 @@ export function EventForm({ mode, initial, onSaved }: EventFormProps) {
         <View style={styles.field}>
           <Text style={styles.fieldLabel}>Audience</Text>
           <View style={styles.chipGroup}>
-            {[
-              { id: 'UNIVERSITY', label: 'University' },
-              { id: 'DEPARTMENT', label: 'Department only' },
-              { id: 'DEPARTMENT_AND_GUESTS', label: 'Department + guests' },
-            ].map((option) => {
-              const selected = audience === option.id;
+            {audienceOptions.map((option) => {
+              const selected = effectiveAudience === option.id;
               return (
                 <Pressable
                   key={option.id}
-                  onPress={() => setAudience(option.id)}
+                  onPress={() => {
+                    if (!managementOnly) setAudience(option.id);
+                  }}
                   style={[styles.chip, selected && styles.chipActive]}
                 >
                   <Text style={[styles.chipText, selected && styles.chipTextActive]}>
@@ -455,6 +468,11 @@ export function EventForm({ mode, initial, onSaved }: EventFormProps) {
               );
             })}
           </View>
+          {managementOnly ? (
+            <Text style={styles.fieldNote}>
+              University-owned event — open to every department.
+            </Text>
+          ) : null}
         </View>
         <TextField
           label="Venue"
@@ -655,6 +673,12 @@ const styles = StyleSheet.create({
     color: colors.brandStrong,
   },
   field: { gap: 6 },
+  fieldNote: {
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: colors.ink3,
+    marginTop: 2,
+  },
   fieldLabel: { fontFamily: fonts.bold, fontSize: 11.5, fontWeight: '700', color: colors.ink2 },
   chipGroupWrap: { gap: 5 },
   chipGroup: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },

@@ -239,6 +239,12 @@ export function AppChrome({ children }: { children?: ReactNode }) {
   const safeBottom = Math.max(insets.bottom, 0);
   const navBottom = Math.max(safeBottom, 8) + 6;
   const bottomOffset = isExpanded ? safeBottom + 88 : navBottom + TAB_BAR_HEIGHT;
+  const showBack = pathname !== '/' && pathname !== '/index';
+  const handleBack = () => {
+    setQuickPath(null);
+    if (router.canGoBack()) router.back();
+    else router.replace('/' as never);
+  };
 
   return (
     <View style={styles.root}>
@@ -318,6 +324,24 @@ export function AppChrome({ children }: { children?: ReactNode }) {
         </>
       )}
 
+      {showBack ? (
+        <PressableScale
+          pressedScale={0.9}
+          onPress={handleBack}
+          style={[
+            styles.fixedBack,
+            {
+              top: Math.max(insets.top, 0) + 8,
+              left: isExpanded ? 94 : 16,
+            },
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
+          <Ionicons name="chevron-back" size={21} color={colors.ink} />
+        </PressableScale>
+      ) : null}
+
       <QuickMenu
         open={quickOpen}
         onClose={closeQuick}
@@ -366,6 +390,23 @@ const styles = StyleSheet.create({
   railItemActive: { backgroundColor: colors.brandWash },
   railBottom: { marginTop: 'auto', alignItems: 'center', gap: 12 },
 
+  fixedBack: {
+    position: 'absolute',
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+    zIndex: 25,
+    elevation: 8,
+    shadowColor: colors.ink,
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+  },
   navWrap: {
     position: 'absolute',
     left: 12,

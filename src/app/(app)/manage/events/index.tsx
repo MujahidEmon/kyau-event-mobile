@@ -77,9 +77,7 @@ export default function ManageEventsScreen() {
       onRefresh={() => void eventsQuery.refetch()}
     >
       <View style={styles.topRow}>
-        <Pressable onPress={() => router.back()} style={styles.backButton} accessibilityLabel="Go back">
-          <Ionicons name="chevron-back" size={21} color={colors.ink} />
-        </Pressable>
+        <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle}>Events</Text>
           <Text style={styles.topSub}>Create, edit and manage events</Text>

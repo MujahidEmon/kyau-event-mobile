@@ -236,7 +236,12 @@ export default function TicketsScreen() {
 }
 
 const styles = StyleSheet.create({
-  pageHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  pageHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingLeft: 48,
+  },
   headerText: { flex: 1, minWidth: 0 },
   pageTitle: {
     fontFamily: fonts.bold,

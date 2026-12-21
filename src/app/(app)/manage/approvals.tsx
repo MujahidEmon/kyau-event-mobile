@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { eventsApi } from '@/api/endpoints';
@@ -21,7 +20,6 @@ import type { EventSummary } from '@/types/api';
 type ApprovalTab = 'hod' | 'final';
 
 export default function ApprovalsScreen() {
-  const router = useRouter();
   const queryClient = useQueryClient();
   const toast = useToast();
   const { can, canForEvent } = useAuth();
@@ -96,9 +94,7 @@ export default function ApprovalsScreen() {
       onRefresh={() => void approvalsQuery.refetch()}
     >
       <View style={styles.topRow}>
-        <Pressable onPress={() => router.back()} style={styles.backButton} accessibilityLabel="Go back">
-          <Ionicons name="chevron-back" size={21} color={colors.ink} />
-        </Pressable>
+        <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle}>Approvals</Text>
           <Text style={styles.topSub}>Two-stage event approval queue</Text>

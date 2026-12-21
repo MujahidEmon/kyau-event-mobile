@@ -63,7 +63,6 @@ export default function CheckinScreen() {
 }
 
 function EventScanner({ eventId }: { eventId: string }) {
-  const router = useRouter();
   const queryClient = useQueryClient();
   const toast = useToast();
   const { canForEvent } = useAuth();
@@ -146,13 +145,7 @@ function EventScanner({ eventId }: { eventId: string }) {
   return (
     <Screen bottomInset={96}>
       <View style={styles.topRow}>
-        <Pressable
-          onPress={() => router.back()}
-          style={styles.backButton}
-          accessibilityLabel="Go back"
-        >
-          <Ionicons name="chevron-back" size={21} color={colors.ink} />
-        </Pressable>
+        <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle}>Check-in</Text>
           <Text style={styles.topSub} numberOfLines={1}>

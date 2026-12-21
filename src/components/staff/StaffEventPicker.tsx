@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { eventsApi } from '@/api/endpoints';
@@ -30,7 +29,6 @@ export function StaffEventPicker({
   anyPermissions = [],
   onSelect,
 }: StaffEventPickerProps) {
-  const router = useRouter();
   const { canAnyForEvent } = useAuth();
   const { isTwoPane } = useFoldableLayout();
   const eventsQuery = useQuery({
@@ -51,13 +49,7 @@ export function StaffEventPicker({
       onRefresh={() => void eventsQuery.refetch()}
     >
       <View style={styles.topRow}>
-        <Pressable
-          onPress={() => router.back()}
-          style={styles.backButton}
-          accessibilityLabel="Go back"
-        >
-          <Ionicons name="chevron-back" size={21} color={colors.ink} />
-        </Pressable>
+        <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle}>{title}</Text>
           <Text style={styles.topSub}>{subtitle}</Text>
