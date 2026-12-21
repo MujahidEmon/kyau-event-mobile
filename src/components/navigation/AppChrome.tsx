@@ -100,32 +100,30 @@ function CenterLogoButton({
   });
 
   return (
-    <Animated.View style={[styles.centerButton, compact && styles.centerButtonRail]}>
-      <PressableScale
-        pressedScale={0.9}
-        onPress={onPress}
-        style={[styles.centerPress, compact && styles.centerPressRail]}
-        accessibilityRole="button"
-        accessibilityLabel={open ? 'Close quick actions' : 'Open quick actions'}
-        accessibilityState={{ expanded: open }}
+    <PressableScale
+      pressedScale={0.9}
+      onPress={onPress}
+      style={[styles.centerButton, compact && styles.centerButtonRail]}
+      accessibilityRole="button"
+      accessibilityLabel={open ? 'Close quick actions' : 'Open quick actions'}
+      accessibilityState={{ expanded: open }}
+    >
+      <LinearGradient
+        colors={['#17B978', '#0A9A64', '#087A50']}
+        start={{ x: 0.1, y: 0 }}
+        end={{ x: 0.9, y: 1 }}
+        style={styles.centerGradient}
       >
-        <LinearGradient
-          colors={['#17B978', '#0A9A64', '#087A50']}
-          start={{ x: 0.1, y: 0 }}
-          end={{ x: 0.9, y: 1 }}
-          style={styles.centerGradient}
-        >
-          <Animated.View style={[styles.centerIconLayer, logoStyle]} pointerEvents="none">
-            <View style={[styles.centerLogoWrap, compact && styles.centerLogoWrapRail]}>
-              <Image source={LOGO} style={styles.centerLogo} resizeMode="contain" />
-            </View>
-          </Animated.View>
-          <Animated.View style={[styles.centerIconLayer, closeStyle]} pointerEvents="none">
-            <Ionicons name="close" size={26} color="#FFFFFF" />
-          </Animated.View>
-        </LinearGradient>
-      </PressableScale>
-    </Animated.View>
+        <Animated.View style={[styles.centerIconLayer, logoStyle]} pointerEvents="none">
+          <View style={styles.centerLogoWrap}>
+            <Image source={LOGO} style={styles.centerLogo} resizeMode="contain" />
+          </View>
+        </Animated.View>
+        <Animated.View style={[styles.centerIconLayer, closeStyle]} pointerEvents="none">
+          <Ionicons name="close" size={27} color="#FFFFFF" />
+        </Animated.View>
+      </LinearGradient>
+    </PressableScale>
   );
 }
 
@@ -201,13 +199,11 @@ export function AppChrome({ children }: { children?: ReactNode }) {
   const isExpanded = useRail;
   const blurTargetRef = useRef<ComponentRef<typeof View>>(null);
   const [quickPath, setQuickPath] = useState<string | null>(null);
-  const [quickMounted, setQuickMounted] = useState(false);
-  const quickOpen = quickPath === pathname && quickMounted;
+  const quickOpen = quickPath === pathname;
 
   const tabs = useMemo(() => getPrimaryTabs(me), [me]);
 
   const closeQuick = useCallback(() => setQuickPath(null), []);
-  const handleMenuClosed = useCallback(() => setQuickMounted(false), []);
 
   const navigate = (route: string) => {
     setQuickPath(null);
@@ -218,12 +214,7 @@ export function AppChrome({ children }: { children?: ReactNode }) {
     if (Platform.OS !== 'web') {
       void Haptics.selectionAsync().catch(() => {});
     }
-    if (quickOpen) {
-      setQuickPath(null);
-    } else {
-      setQuickMounted(true);
-      setQuickPath(pathname);
-    }
+    setQuickPath((current) => (current === pathname ? null : pathname));
   };
 
   const handleTab = (tab: PrimaryTab) => {
@@ -245,8 +236,8 @@ export function AppChrome({ children }: { children?: ReactNode }) {
 
   const firstTwo = tabs.slice(0, 2);
   const lastTwo = tabs.slice(2);
-  const navBottom = Math.max(insets.bottom, 10);
-  const bottomOffset = isExpanded ? navBottom + 96 : navBottom + TAB_BAR_HEIGHT;
+  const navBottom = Math.max(insets.bottom, 10) + 10;
+  const bottomOffset = isExpanded ? navBottom + 88 : navBottom + TAB_BAR_HEIGHT;
 
   return (
     <View style={styles.root}>
@@ -305,42 +296,34 @@ export function AppChrome({ children }: { children?: ReactNode }) {
             style={[styles.navWrap, { bottom: navBottom }]}
           >
             <View style={styles.tabbar}>
-              <View style={styles.tabRow}>
-                {firstTwo.map((tab) => (
-                  <TabButton
-                    key={tab.key}
-                    tab={tab}
-                    active={isTabActive(pathname, tab)}
-                    onPress={() => handleTab(tab)}
-                  />
-                ))}
-                <View style={styles.centerSlot} />
-                {lastTwo.map((tab) => (
-                  <TabButton
-                    key={tab.key}
-                    tab={tab}
-                    active={isTabActive(pathname, tab)}
-                    onPress={() => handleTab(tab)}
-                  />
-                ))}
-              </View>
-            </View>
-            <View style={styles.centerButtonLifted}>
+              {firstTwo.map((tab) => (
+                <TabButton
+                  key={tab.key}
+                  tab={tab}
+                  active={isTabActive(pathname, tab)}
+                  onPress={() => handleTab(tab)}
+                />
+              ))}
               <CenterLogoButton open={quickOpen} onPress={toggleQuick} />
+              {lastTwo.map((tab) => (
+                <TabButton
+                  key={tab.key}
+                  tab={tab}
+                  active={isTabActive(pathname, tab)}
+                  onPress={() => handleTab(tab)}
+                />
+              ))}
             </View>
           </View>
         </>
       )}
 
-      {quickMounted ? (
-        <QuickMenu
-          open={quickOpen}
-          onClose={closeQuick}
-          onClosed={handleMenuClosed}
-          blurTargetRef={blurTargetRef}
-          bottomOffset={bottomOffset}
-        />
-      ) : null}
+      <QuickMenu
+        open={quickOpen}
+        onClose={closeQuick}
+        blurTargetRef={blurTargetRef}
+        bottomOffset={bottomOffset}
+      />
     </View>
   );
 }
@@ -387,28 +370,23 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 12,
     right: 12,
-    paddingTop: 36,
     zIndex: 40,
     elevation: 12,
   },
   tabbar: {
     height: TAB_BAR_HEIGHT,
     borderRadius: 24,
-    backgroundColor: 'rgba(255,255,255,0.96)',
+    backgroundColor: '#FFFFFF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    paddingHorizontal: 6,
     shadowColor: colors.ink,
     shadowOpacity: 0.16,
     shadowRadius: 24,
     shadowOffset: { width: 0, height: 14 },
     elevation: 12,
   },
-  tabRow: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    paddingHorizontal: 6,
-  },
-  centerSlot: { width: 68 },
   tab: {
     flex: 1,
     alignItems: 'center',
@@ -433,19 +411,15 @@ const styles = StyleSheet.create({
     backgroundColor: TAB_ACTIVE,
   },
 
-  centerButtonLifted: {
-    position: 'absolute',
-    left: '50%',
-    bottom: 40,
-    marginLeft: -30,
-    zIndex: 50,
-    elevation: 20,
-  },
   centerButton: {
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: '#FFFFFF',
+    borderWidth: 4,
+    borderColor: '#FFFFFF',
+    marginTop: -30,
+    overflow: 'hidden',
+    backgroundColor: '#0A9A64',
     shadowColor: '#0A9A64',
     shadowOpacity: 0.45,
     shadowRadius: 14,
@@ -456,21 +430,8 @@ const styles = StyleSheet.create({
     width: 54,
     height: 54,
     borderRadius: 27,
-  },
-  centerPress: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 30,
-    borderWidth: 4,
-    borderColor: '#FFFFFF',
-    overflow: 'hidden',
-    alignItems: 'stretch',
-    justifyContent: 'center',
-    backgroundColor: '#0A9A64',
-  },
-  centerPressRail: {
-    borderRadius: 27,
     borderWidth: 3,
+    marginTop: 0,
   },
   centerGradient: {
     flex: 1,
@@ -494,12 +455,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 4,
-  },
-  centerLogoWrapRail: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    padding: 3,
   },
   centerLogo: { width: 32, height: 32 },
 });

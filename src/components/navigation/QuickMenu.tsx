@@ -1,5 +1,6 @@
 import {
   Fragment,
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -8,7 +9,6 @@ import {
   type RefObject,
 } from 'react';
 import {
-  PanResponder,
   Platform,
   Pressable,
   StyleSheet,
@@ -20,6 +20,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
+import {
+  GestureDetector,
+  usePanGesture,
+  type PanGestureActiveEvent,
+} from 'react-native-gesture-handler';
+import { scheduleOnRN } from 'react-native-worklets';
 import Animated, {
   Easing,
   Extrapolation,
@@ -35,12 +41,10 @@ import Animated, {
 import { fonts, radii, shadows } from '@/theme';
 import { visibleQuickActions, type QuickAction } from '@/navigation/config';
 import { useAuth } from '@/auth/context';
-import { PressableScale } from '@/components/ui/PressableScale';
 
 interface QuickMenuProps {
   open: boolean;
   onClose: () => void;
-  onClosed: () => void;
   blurTargetRef: RefObject<ComponentRef<typeof View> | null>;
   bottomOffset: number;
 }
@@ -55,7 +59,7 @@ const ORBIT_CENTER_HEIGHT = 31;
 const SLOT_ANGLE = 37.5;
 const START_ANGLE = 165;
 const SPIN_STEP_PX = 72;
-const MOMENTUM_MS = 90;
+const MOMENTUM_SECONDS = 0.09;
 const MAX_FLING_STEPS = 2;
 const SPRING_SPIN = { damping: 18, stiffness: 170, mass: 0.85 };
 const SPRING_DOT = { damping: 16, stiffness: 230, mass: 0.55 };
@@ -63,7 +67,6 @@ const SPRING_DOT = { damping: 16, stiffness: 230, mass: 0.55 };
 export function QuickMenu({
   open,
   onClose,
-  onClosed,
   blurTargetRef,
   bottomOffset,
 }: QuickMenuProps) {
@@ -72,10 +75,18 @@ export function QuickMenu({
   const count = actions.length;
   const { width: windowWidth } = useWindowDimensions();
   const [offsetIndex, setOffsetIndex] = useState(0);
+  const [blurVisible, setBlurVisible] = useState(false);
   const progress = useSharedValue(0);
   const offset = useSharedValue(0);
   const spinTarget = useSharedValue(0);
   const dragStart = useSharedValue(0);
+  const gestureStart = useSharedValue(0);
+
+  useEffect(() => {
+    if (!open) return;
+    const timer = setTimeout(() => setBlurVisible(true), 0);
+    return () => clearTimeout(timer);
+  }, [open]);
 
   useEffect(() => {
     if (open) {
@@ -94,9 +105,20 @@ export function QuickMenu({
         easing: Easing.in(Easing.cubic),
       }),
     );
-    const timer = setTimeout(onClosed, 220);
+    const timer = setTimeout(() => setBlurVisible(false), 210);
     return () => clearTimeout(timer);
-  }, [open, onClosed, progress]);
+  }, [open, progress]);
+
+  const syncSpinIndex = useCallback(
+    (target: number) => {
+      if (count <= 0) return;
+      setOffsetIndex(((target % count) + count) % count);
+      if (Platform.OS !== 'web') {
+        void Haptics.selectionAsync().catch(() => {});
+      }
+    },
+    [count],
+  );
 
   const spinBy = useCallback(
     (dir: number) => {
@@ -112,58 +134,51 @@ export function QuickMenu({
     [count, offset, spinTarget],
   );
 
-  const snapFromGesture = useCallback(
-    (dx: number, vx: number) => {
-      if (count <= 0) return;
-      const startValue = dragStart.get();
-      const next = startValue - dx / SPIN_STEP_PX;
-      const start = Math.round(startValue);
-      let target = Math.round(next - (vx * MOMENTUM_MS) / SPIN_STEP_PX);
-      if (target === start && Math.abs(dx) > 18) {
-        target = start + (dx < 0 ? 1 : -1);
-      }
-      target = start + Math.max(-MAX_FLING_STEPS, Math.min(MAX_FLING_STEPS, target - start));
-      spinTarget.set(target);
-      offset.set(withSpring(target, SPRING_SPIN));
-      setOffsetIndex(((target % count) + count) % count);
-      if (Platform.OS !== 'web' && target !== start) {
-        void Haptics.selectionAsync().catch(() => {});
-      }
-    },
-    [count, dragStart, offset, spinTarget],
+  const panConfig = useMemo(
+    () => ({
+      enabled: open && count > 1,
+      cancelsTouchesInView: true,
+      activeOffsetX: [-10, 10] as [number, number],
+      failOffsetY: [-18, 18] as [number, number],
+      onActivate: (event: PanGestureActiveEvent) => {
+        'worklet';
+        cancelAnimation(offset);
+        const current = offset.get();
+        gestureStart.set(current);
+        dragStart.set(current + event.translationX / SPIN_STEP_PX);
+        spinTarget.set(current);
+      },
+      onUpdate: (event: PanGestureActiveEvent) => {
+        'worklet';
+        if (count <= 0) return;
+        const next = dragStart.get() - event.translationX / SPIN_STEP_PX;
+        offset.set(next);
+        spinTarget.set(next);
+      },
+      onDeactivate: (event: PanGestureActiveEvent) => {
+        'worklet';
+        if (count <= 0) return;
+        const startOffset = gestureStart.get();
+        const base = Math.round(startOffset);
+        const current = offset.get();
+        const moved = current - startOffset;
+        const projected = Math.round(
+          base + moved - (event.velocityX * MOMENTUM_SECONDS) / SPIN_STEP_PX,
+        );
+        let target = projected;
+        if (target === base && Math.abs(moved) > 0.2) {
+          target = base + (moved > 0 ? 1 : -1);
+        }
+        target = base + Math.max(-MAX_FLING_STEPS, Math.min(MAX_FLING_STEPS, target - base));
+        spinTarget.set(target);
+        offset.set(withSpring(target, SPRING_SPIN));
+        scheduleOnRN(syncSpinIndex, target);
+      },
+    }),
+    [count, dragStart, gestureStart, offset, open, spinTarget, syncSpinIndex],
   );
 
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => false,
-        onStartShouldSetPanResponderCapture: () => false,
-        onMoveShouldSetPanResponder: (_, gesture) =>
-          Math.abs(gesture.dx) > 8 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.2,
-        onMoveShouldSetPanResponderCapture: (_, gesture) =>
-          Math.abs(gesture.dx) > 8 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.2,
-        onPanResponderGrant: () => {
-          const current = offset.get();
-          spinTarget.set(current);
-          dragStart.set(current);
-          cancelAnimation(offset);
-        },
-        onPanResponderMove: (_, gesture) => {
-          if (count <= 0) return;
-          const next = dragStart.get() - gesture.dx / SPIN_STEP_PX;
-          spinTarget.set(next);
-          offset.set(next);
-        },
-        onPanResponderRelease: (_, gesture) => {
-          snapFromGesture(gesture.dx, gesture.vx);
-        },
-        onPanResponderTerminate: (_, gesture) => {
-          snapFromGesture(gesture.dx, gesture.vx);
-        },
-        onPanResponderTerminationRequest: () => false,
-      }),
-    [count, dragStart, offset, snapFromGesture, spinTarget],
-  );
+  const panGesture = usePanGesture(panConfig);
 
   const backdropStyle = useAnimatedStyle(() => ({
     opacity: progress.get(),
@@ -187,6 +202,7 @@ export function QuickMenu({
   const arcWidth = Math.min(windowWidth, 420);
   const pageCount = Math.max(1, Math.ceil(count / 5));
   const activePage = Math.floor(offsetIndex / 5);
+  const copyCount = count >= 7 ? 1 : 2;
   const visibleIndices = useMemo(() => {
     const set = new Set<number>();
     if (count <= 0) return set;
@@ -196,103 +212,141 @@ export function QuickMenu({
     return set;
   }, [count, offsetIndex]);
 
-  const run = (action: QuickAction) => {
-    if (Platform.OS !== 'web') {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    }
-    onClose();
-    router.push(action.route as never);
-  };
+  const run = useCallback(
+    (action: QuickAction) => {
+      if (Platform.OS !== 'web') {
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      }
+      onClose();
+      router.push(action.route as never);
+    },
+    [onClose],
+  );
+
+  const showBlur = open || blurVisible;
 
   return (
-    <View style={styles.layer} pointerEvents="box-none" {...panResponder.panHandlers}>
-      <Animated.View style={[StyleSheet.absoluteFill, backdropStyle]}>
-        <BlurView
-          blurTarget={blurTargetRef}
-          blurMethod="dimezisBlurView"
-          intensity={48}
-          tint="dark"
-          style={StyleSheet.absoluteFill}
-        />
-        <Pressable
-          style={styles.scrim}
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="Close quick menu"
-        />
-      </Animated.View>
-
-      <View
-        pointerEvents="box-none"
-        style={[
-          styles.arc,
-          {
-            bottom: bottomOffset,
-            width: arcWidth,
-            marginLeft: -arcWidth / 2,
-          },
-        ]}
-      >
-        {actions.map((action, index) => (
-          <Fragment key={action.key}>
-            <WheelItem
-              action={action}
-              index={index}
-              copy={0}
-              count={count}
-              offset={offset}
-              progress={progress}
-              interactive={open && visibleIndices.has(index)}
-              onAction={run}
-            />
-            <WheelItem
-              action={action}
-              index={index}
-              copy={1}
-              count={count}
-              offset={offset}
-              progress={progress}
-              interactive={false}
-              onAction={run}
-            />
-          </Fragment>
-        ))}
-      </View>
-
-      <Animated.View
-        style={[styles.pager, { bottom: bottomOffset + 42 }, pagerStyle]}
-      >
-        <PressableScale
-          pressedScale={0.8}
-          onPress={() => spinBy(-1)}
-          style={[styles.pagerBtn, count <= 1 && styles.pagerBtnMuted]}
-          accessibilityRole="button"
-          accessibilityLabel="Previous quick actions"
-          accessibilityState={{ disabled: count <= 1 }}
+    <GestureDetector gesture={panGesture}>
+      <View style={styles.layer} pointerEvents={open ? 'auto' : 'none'}>
+        <Animated.View
+          style={[StyleSheet.absoluteFill, backdropStyle]}
+          pointerEvents={open ? 'auto' : 'none'}
         >
-          <Ionicons name="chevron-back" size={17} color="rgba(255,255,255,0.85)" />
-        </PressableScale>
-        <View style={styles.dots}>
-          {Array.from({ length: pageCount }).map((_, index) => (
-            <PagerDot key={index} active={index === activePage} />
+          {showBlur ? (
+            <BlurView
+              blurTarget={blurTargetRef}
+              blurMethod="dimezisBlurView"
+              intensity={48}
+              tint="dark"
+              style={StyleSheet.absoluteFill}
+            />
+          ) : null}
+          <Pressable
+            style={styles.scrim}
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Close quick menu"
+          />
+        </Animated.View>
+
+        <View
+          pointerEvents="box-none"
+          style={[
+            styles.arc,
+            {
+              bottom: bottomOffset,
+              width: arcWidth,
+              marginLeft: -arcWidth / 2,
+            },
+          ]}
+        >
+          {actions.map((action, index) => (
+            <Fragment key={action.key}>
+              <WheelItem
+                action={action}
+                index={index}
+                copy={0}
+                count={count}
+                offset={offset}
+                progress={progress}
+                interactive={open && visibleIndices.has(index)}
+                onAction={run}
+              />
+              {copyCount === 2 ? (
+                <WheelItem
+                  action={action}
+                  index={index}
+                  copy={1}
+                  count={count}
+                  offset={offset}
+                  progress={progress}
+                  interactive={false}
+                  onAction={run}
+                />
+              ) : null}
+            </Fragment>
           ))}
         </View>
-        <PressableScale
-          pressedScale={0.8}
-          onPress={() => spinBy(1)}
-          style={[styles.pagerBtn, count <= 1 && styles.pagerBtnMuted]}
-          accessibilityRole="button"
-          accessibilityLabel="Next quick actions"
-          accessibilityState={{ disabled: count <= 1 }}
+
+        <Animated.View
+          style={[styles.pager, { bottom: bottomOffset + 42 }, pagerStyle]}
+          pointerEvents={open ? 'auto' : 'none'}
         >
-          <Ionicons name="chevron-forward" size={17} color="rgba(255,255,255,0.85)" />
-        </PressableScale>
-      </Animated.View>
-    </View>
+          <PressableScaleButton
+            onPress={() => spinBy(-1)}
+            muted={count <= 1}
+            label="Previous quick actions"
+          >
+            <Ionicons name="chevron-back" size={17} color="rgba(255,255,255,0.85)" />
+          </PressableScaleButton>
+          <View style={styles.dots}>
+            {Array.from({ length: pageCount }).map((_, index) => (
+              <PagerDot key={index} active={index === activePage} />
+            ))}
+          </View>
+          <PressableScaleButton
+            onPress={() => spinBy(1)}
+            muted={count <= 1}
+            label="Next quick actions"
+          >
+            <Ionicons name="chevron-forward" size={17} color="rgba(255,255,255,0.85)" />
+          </PressableScaleButton>
+        </Animated.View>
+      </View>
+    </GestureDetector>
   );
 }
 
-function WheelItem({
+function PressableScaleButton({
+  onPress,
+  muted,
+  label,
+  children,
+}: {
+  onPress: () => void;
+  muted: boolean;
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={muted}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: muted }}
+      style={({ pressed }) => [
+        styles.pagerBtn,
+        muted && styles.pagerBtnMuted,
+        pressed && styles.pagerBtnPressed,
+      ]}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
+const WheelItem = memo(function WheelItem({
   action,
   index,
   copy,
@@ -317,18 +371,24 @@ function WheelItem({
     }
     const safeCount = count;
     const raw = (((index - offset.get()) % safeCount) + safeCount) % safeCount;
-    const delta = copy === 0 ? raw : raw - safeCount;
-
-    let visibility = 0;
-    if (delta > -1 && delta < 0) {
-      visibility = delta + 1;
-    } else if (delta >= 0 && delta <= 4) {
-      visibility = 1;
-    } else if (delta > 4 && delta < 5.2) {
-      visibility = 1 - (delta - 4) / 1.2;
+    let delta = raw;
+    if (copy === 0) {
+      if (safeCount >= 7 && raw > safeCount - 1) {
+        delta = raw - safeCount;
+      }
+    } else {
+      delta = raw - safeCount;
     }
-    if (visibility <= 0) {
+
+    if (delta <= -1 || delta >= 5) {
       return { opacity: 0, transform: [{ scale: 0.4 }] };
+    }
+
+    let visibility = 1;
+    if (delta < 0) {
+      visibility = delta + 1;
+    } else if (delta > 4) {
+      visibility = 5 - delta;
     }
 
     const angle = ((START_ANGLE - delta * SLOT_ANGLE) * Math.PI) / 180;
@@ -337,9 +397,9 @@ function WheelItem({
 
     let edgeScale = 1;
     if (delta < 0) {
-      edgeScale = 0.55 + 0.45 * (delta + 1);
+      edgeScale = 0.6 + 0.4 * (delta + 1);
     } else if (delta > 4) {
-      edgeScale = 1 - 0.45 * ((delta - 4) / 1.2);
+      edgeScale = 1 - 0.4 * (delta - 4);
     }
 
     const slot = Math.max(0, Math.min(4, delta));
@@ -372,12 +432,11 @@ function WheelItem({
       pointerEvents={interactive ? 'box-none' : 'none'}
       style={[styles.wheelItem, wheelStyle]}
     >
-      <PressableScale
-        pressedScale={0.88}
+      <Pressable
         onPress={() => onAction(action)}
-        style={styles.action}
         accessibilityRole="button"
         accessibilityLabel={action.label}
+        style={({ pressed }) => [styles.action, pressed && styles.actionPressed]}
       >
         <View style={styles.circle}>
           <Ionicons name={action.icon} size={24} color={action.color} />
@@ -387,10 +446,10 @@ function WheelItem({
             {action.label}
           </Text>
         </View>
-      </PressableScale>
+      </Pressable>
     </Animated.View>
   );
-}
+});
 
 function PagerDot({ active }: { active: boolean }) {
   const activeAnim = useSharedValue(active ? 1 : 0);
@@ -451,6 +510,10 @@ const styles = StyleSheet.create({
   action: {
     alignItems: 'center',
   },
+  actionPressed: {
+    transform: [{ scale: 0.9 }],
+    opacity: 0.9,
+  },
   circle: {
     width: 50,
     height: 50,
@@ -461,10 +524,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#06140D',
-    shadowOpacity: 0.28,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 7 },
-    elevation: 9,
+    shadowOpacity: 0.24,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
   },
   labelPill: {
     marginTop: 4,
@@ -476,11 +539,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     maxWidth: 108,
-    shadowColor: '#000000',
-    shadowOpacity: 0.22,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 5,
   },
   label: {
     fontFamily: fonts.medium,
@@ -514,6 +572,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   pagerBtnMuted: { opacity: 0.35 },
+  pagerBtnPressed: { transform: [{ scale: 0.82 }], opacity: 0.75 },
   dots: {
     flexDirection: 'row',
     alignItems: 'center',
