@@ -3,7 +3,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { eventsApi } from '@/api/endpoints';
+import { eventsApi, registrationsApi } from '@/api/endpoints';
 import { useAuth } from '@/auth/context';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -51,6 +51,11 @@ export default function EventDetailScreen() {
     queryFn: () => eventsApi.detail(String(id)),
     enabled: Boolean(id),
   });
+  const myRegistrationsQuery = useQuery({
+    queryKey: ['registrations', 'me'],
+    queryFn: () => registrationsApi.mine({ limit: 50 }),
+    enabled: Boolean(id) && can('registration:read_self'),
+  });
 
   if (eventQuery.isLoading) {
     return (
@@ -79,7 +84,16 @@ export default function EventDetailScreen() {
   const managesEvent =
     canForEvent('event:update', event.id, event.departmentId) ||
     canForEvent('event:assign_staff', event.id, event.departmentId);
-  const canRegister = can('registration:create_self') && !managesEvent;
+  const participantViewer = can('registration:create_self');
+  const canRegister = participantViewer && !managesEvent;
+  const existingRegistration =
+    (myRegistrationsQuery.data?.data ?? []).find(
+      (registration) =>
+        registration.eventId === event.id &&
+        !['CANCELLED', 'REJECTED', 'WITHDRAWN'].includes(registration.status),
+    ) ?? null;
+  const showPaymentInstructions =
+    paid && participantViewer && !managesEvent && !existingRegistration;
   const seatsLeft =
     event.capacity !== null && event.capacity !== undefined
       ? Math.max(event.capacity - (event.registeredCount ?? 0), 0)
@@ -163,7 +177,7 @@ export default function EventDetailScreen() {
         ) : null}
       </Card>
 
-      {paid ? (
+      {showPaymentInstructions ? (
         <Card tone="brand" style={styles.paymentCard}>
           <View style={styles.paymentTitleRow}>
             <Ionicons name="wallet-outline" size={18} color={colors.brandStrong} />
@@ -206,6 +220,32 @@ export default function EventDetailScreen() {
           <Text style={styles.staffNote}>
             Management account — event registration is available to participant accounts only.
           </Text>
+        </Card>
+      ) : existingRegistration ? (
+        <Card tone="brand" style={styles.roleCard}>
+          <View style={styles.roleNoteRow}>
+            <Ionicons name="ticket-outline" size={18} color={colors.brandStrong} />
+            <View style={styles.registeredCopy}>
+              <Text style={styles.roleNoteText}>You are registered for this event.</Text>
+              <View style={styles.registeredBadges}>
+                <Badge
+                  label={titleCase(existingRegistration.status)}
+                  tone={statusTone(existingRegistration.status)}
+                />
+                <Badge
+                  label={titleCase(existingRegistration.paymentStatus)}
+                  tone={statusTone(existingRegistration.paymentStatus)}
+                  dot={false}
+                />
+              </View>
+            </View>
+          </View>
+          <Button
+            label="View registration"
+            icon="arrow-forward-circle-outline"
+            fullWidth
+            onPress={() => router.push(`/registration/${existingRegistration.id}` as never)}
+          />
         </Card>
       ) : canRegister ? (
         <Button
@@ -323,4 +363,6 @@ const styles = StyleSheet.create({
   roleCard: { gap: spacing.md },
   roleNoteRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   roleNoteText: { flex: 1, fontSize: 12.5, lineHeight: 18, color: colors.ink2 },
+  registeredCopy: { flex: 1, gap: spacing.sm },
+  registeredBadges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
 });

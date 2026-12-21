@@ -73,9 +73,9 @@ export default function HomeScreen() {
   const draftsQuery = useQuery({
     queryKey: ['registration-drafts', me?.id],
     queryFn: () => listRegistrationDrafts(me?.id),
-    enabled: Boolean(me?.id),
+    enabled: Boolean(me?.id) && canParticipate,
   });
-  const activeDraft = (draftsQuery.data ?? [])[0] ?? null;
+  const activeDraft = canParticipate ? ((draftsQuery.data ?? [])[0] ?? null) : null;
 
   const discardDraft = (eventId: string, eventTitle: string) => {
     Alert.alert('Discard draft', `Discard your saved registration for "${eventTitle}"?`, [

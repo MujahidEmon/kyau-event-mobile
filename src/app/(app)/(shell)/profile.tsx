@@ -16,10 +16,15 @@ import { initials, titleCase } from '@/lib/format';
 const LOGO = require('@/assets/images/logo.png');
 
 export default function ProfileScreen() {
-  const { me, signOut, refreshMe } = useAuth();
+  const { me, signOut, refreshMe, canAny } = useAuth();
   const router = useRouter();
   const toast = useToast();
   const pushRegistered = Boolean(getCurrentPushToken());
+  const canViewAttendance = canAny([
+    'registration:read_self',
+    'registration:create_self',
+    'payment:submit_self',
+  ]);
 
   const confirmSignOut = () => {
     Alert.alert('Sign out', 'Sign out of KYAU Events on this device?', [
@@ -116,17 +121,21 @@ export default function ProfileScreen() {
       </Card>
 
       <Card style={styles.menuCard} padded={false}>
-        <Pressable style={styles.actionRow} onPress={() => router.push('/attendance')}>
-          <View style={styles.menuIcon}>
-            <Ionicons name="checkmark-done-outline" size={18} color={colors.brandStrong} />
-          </View>
-          <View style={styles.menuBody}>
-            <Text style={styles.menuTitle}>Attendance history</Text>
-            <Text style={styles.menuSub}>Events you checked in to.</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.ink4} />
-        </Pressable>
-        <View style={styles.divider} />
+        {canViewAttendance ? (
+          <>
+            <Pressable style={styles.actionRow} onPress={() => router.push('/attendance')}>
+              <View style={styles.menuIcon}>
+                <Ionicons name="checkmark-done-outline" size={18} color={colors.brandStrong} />
+              </View>
+              <View style={styles.menuBody}>
+                <Text style={styles.menuTitle}>Attendance history</Text>
+                <Text style={styles.menuSub}>Events you checked in to.</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.ink4} />
+            </Pressable>
+            <View style={styles.divider} />
+          </>
+        ) : null}
         <Pressable style={styles.actionRow} onPress={() => void refresh()}>
           <View style={styles.menuIcon}>
             <Ionicons name="refresh-outline" size={18} color={colors.brandStrong} />

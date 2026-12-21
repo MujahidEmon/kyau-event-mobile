@@ -396,8 +396,9 @@ export default function RegistrationDetailScreen() {
         <View style={styles.infoBanner}>
           <Ionicons name="time-outline" size={17} color={colors.infoInk} />
           <Text style={styles.infoBannerText}>
-            Your payment has been submitted and is awaiting verification. You will be notified once
-            it is verified.
+            {isOwner
+              ? 'Your payment has been submitted and is awaiting verification. You will be notified once it is verified.'
+              : 'Payment submitted and awaiting verification.'}
           </Text>
         </View>
       ) : null}
@@ -406,8 +407,9 @@ export default function RegistrationDetailScreen() {
         <View style={styles.infoBanner}>
           <Ionicons name="shield-checkmark-outline" size={17} color={colors.infoInk} />
           <Text style={styles.infoBannerText}>
-            Payment verified. Your registration will be confirmed once any remaining approval is
-            completed.
+            {isOwner
+              ? 'Payment verified. Your registration will be confirmed once any remaining approval is completed.'
+              : 'Payment verified; registration is awaiting confirmation or approval.'}
           </Text>
         </View>
       ) : null}
@@ -416,14 +418,16 @@ export default function RegistrationDetailScreen() {
         <View style={styles.warningBanner}>
           <Ionicons name="alert-circle-outline" size={17} color={colors.accentStrong} />
           <Text style={styles.warningText}>
-            The organizer requested updated payment details.
+            {isOwner
+              ? 'The organizer requested updated payment details.'
+              : 'Resubmission of payment details was requested.'}
           </Text>
         </View>
       ) : null}
 
       <PaymentHistory submissions={submissions} />
 
-      {registration.status === 'CONFIRMED' ? (
+      {isOwner && registration.status === 'CONFIRMED' ? (
         <Card tone="brand" style={styles.card}>
           <View style={styles.ticketHeader}>
             <View style={styles.ticketIcon}>
@@ -505,7 +509,9 @@ export default function RegistrationDetailScreen() {
 
       {registration.answers && registration.answers.length > 0 ? (
         <Card style={styles.card}>
-          <Text style={styles.cardHeading}>Your answers</Text>
+          <Text style={styles.cardHeading}>
+            {isOwner ? 'Your answers' : 'Participant answers'}
+          </Text>
           {registration.answers.map((answer, index) => (
             <KeyValueRow
               key={`${answer.formFieldId}-${index}`}
