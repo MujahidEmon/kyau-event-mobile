@@ -10,7 +10,7 @@ import { Screen } from '@/components/ui/Screen';
 import { useToast } from '@/components/ui/Toast';
 import { API_BASE_URL, API_URL_CONFIGURED } from '@/config/env';
 import { getCurrentPushToken } from '@/notifications/push';
-import { brandGradient, colors, fonts, radii, spacing } from '@/theme';
+import { brandGradient, colors, fonts, glass, radii, spacing } from '@/theme';
 import { initials, titleCase } from '@/lib/format';
 
 const LOGO = require('@/assets/images/logo.png');
@@ -54,7 +54,7 @@ export default function ProfileScreen() {
     <Screen withTabBar refreshing={false} onRefresh={() => void refresh()}>
       <View style={styles.pageHeader}>
         <Text style={styles.pageTitle}>Profile</Text>
-        <Text style={styles.pageSub}>Your university events account</Text>
+        <Text style={styles.pageSub}>Your campus event profile</Text>
       </View>
 
       <LinearGradient
@@ -189,7 +189,9 @@ const styles = StyleSheet.create({
   },
   pageSub: { fontSize: 12, color: colors.ink3 },
   profileCard: {
-    borderRadius: radii.xl,
+    borderRadius: radii.xxl,
+    borderWidth: 1,
+    borderColor: glass.darkBorder,
     padding: spacing.lg,
     overflow: 'hidden',
     gap: spacing.lg,
@@ -249,7 +251,9 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 12,
-    backgroundColor: colors.brandWash,
+    backgroundColor: glass.brandTint,
+    borderWidth: 1,
+    borderColor: glass.brandBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },

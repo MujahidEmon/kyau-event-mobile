@@ -11,6 +11,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { TAB_BAR_HEIGHT } from '@/navigation/config';
 import { colors, spacing } from '@/theme';
+import { GlassBackdrop } from './GlassBackdrop';
 
 interface ScreenProps {
   children: ReactNode;
@@ -39,50 +40,54 @@ export function Screen({
     bottomInset !== undefined ? Math.max(bottomInset, tabBarInset) : tabBarInset;
 
   return (
-    <SafeAreaView edges={['top']} style={styles.root}>
-      <Animated.View entering={FadeIn.duration(280)} style={styles.flex}>
-      {scroll ? (
-        <ScrollView
-          style={styles.flex}
-          contentContainerStyle={[
-            styles.content,
-            { paddingBottom: resolvedBottomInset },
-            contentStyle,
-          ]}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          refreshControl={
-            onRefresh ? (
-              <RefreshControl
-                refreshing={refreshing}
-                onRefresh={onRefresh}
-                tintColor={colors.brand}
-                colors={[colors.brand]}
-              />
-            ) : undefined
-          }
-        >
-          {children}
-        </ScrollView>
-      ) : (
-        <View
-          style={[
-            styles.flex,
-            styles.content,
-            { paddingBottom: resolvedBottomInset },
-            contentStyle,
-          ]}
-        >
-          {children}
-        </View>
-      )}
-      </Animated.View>
-    </SafeAreaView>
+    <View style={styles.root}>
+      <GlassBackdrop />
+      <SafeAreaView edges={['top']} style={styles.safe}>
+        <Animated.View entering={FadeIn.duration(280)} style={styles.flex}>
+          {scroll ? (
+            <ScrollView
+              style={styles.flex}
+              contentContainerStyle={[
+                styles.content,
+                { paddingBottom: resolvedBottomInset },
+                contentStyle,
+              ]}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              refreshControl={
+                onRefresh ? (
+                  <RefreshControl
+                    refreshing={refreshing}
+                    onRefresh={onRefresh}
+                    tintColor={colors.brand}
+                    colors={[colors.brand]}
+                  />
+                ) : undefined
+              }
+            >
+              {children}
+            </ScrollView>
+          ) : (
+            <View
+              style={[
+                styles.flex,
+                styles.content,
+                { paddingBottom: resolvedBottomInset },
+                contentStyle,
+              ]}
+            >
+              {children}
+            </View>
+          )}
+        </Animated.View>
+      </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
+  safe: { flex: 1 },
   flex: { flex: 1 },
   content: {
     paddingHorizontal: spacing.lg,

@@ -12,7 +12,7 @@ import { Screen } from '@/components/ui/Screen';
 import { AccessDeniedState, EmptyState, ErrorState } from '@/components/ui/States';
 import { SkeletonQrPanel, SkeletonTickets } from '@/components/ui/Skeleton';
 import { useAuth } from '@/auth/context';
-import { colors, fonts, radii, spacing } from '@/theme';
+import { colors, fonts, glass, radii, spacing } from '@/theme';
 import { formatDate, flagDate } from '@/lib/tickets';
 import { statusTone, titleCase } from '@/lib/format';
 import type { RegistrationSummary } from '@/types/api';
@@ -146,8 +146,8 @@ export default function TicketsScreen() {
     >
       <View style={styles.pageHeader}>
         <View style={styles.headerText}>
-          <Text style={styles.pageTitle}>My tickets</Text>
-          <Text style={styles.pageSub}>Show the QR at the entrance for check-in</Text>
+          <Text style={styles.pageTitle}>My events</Text>
+          <Text style={styles.pageSub}>Your tickets, passes and registrations</Text>
         </View>
         <Badge
           label={`${registrations.filter((r) => r.status === 'CONFIRMED').length} active`}
@@ -270,14 +270,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 8,
-    backgroundColor: colors.infoWashSolid,
+    backgroundColor: glass.infoTint,
+    borderWidth: 1,
+    borderColor: glass.infoBorder,
     borderRadius: radii.md,
     padding: spacing.md,
   },
   pendingText: { flex: 1, fontSize: 11.5, lineHeight: 17, color: colors.infoInk },
 
   ticketCard: {
-    backgroundColor: colors.surface,
+    backgroundColor: glass.surfaceStrong,
     borderTopWidth: 4,
     borderTopColor: colors.brand,
     alignItems: 'stretch',

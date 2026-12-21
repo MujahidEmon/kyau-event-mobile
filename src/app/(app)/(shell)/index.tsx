@@ -13,6 +13,7 @@ import { TextField } from '@/components/ui/TextField';
 import { EmptyState, ErrorState } from '@/components/ui/States';
 import { SkeletonEventCards, SkeletonStatGrid } from '@/components/ui/Skeleton';
 import { EventCard } from '@/components/events/EventCard';
+import { StudentHome } from '@/components/student/StudentHome';
 import { isStaffUser } from '@/permissions';
 import { colors, fonts, radii, spacing } from '@/theme';
 import { formatDate, initials, statusTone, titleCase } from '@/lib/format';
@@ -56,7 +57,7 @@ function StatCard({
   );
 }
 
-export default function HomeScreen() {
+function StaffHomeScreen() {
   const { me, canAny } = useAuth();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -390,6 +391,11 @@ export default function HomeScreen() {
       ) : null}
     </Screen>
   );
+}
+
+export default function HomeScreen() {
+  const { me } = useAuth();
+  return isStaffUser(me) ? <StaffHomeScreen /> : <StudentHome />;
 }
 
 const styles = StyleSheet.create({

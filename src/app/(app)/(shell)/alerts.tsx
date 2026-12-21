@@ -9,7 +9,7 @@ import { Screen } from '@/components/ui/Screen';
 import { EmptyState, ErrorState } from '@/components/ui/States';
 import { SkeletonList } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
-import { colors, fonts, radii, spacing } from '@/theme';
+import { colors, fonts, glass, radii, spacing } from '@/theme';
 import { formatDateTime } from '@/lib/format';
 import type { NotificationItem } from '@/types/api';
 
@@ -165,16 +165,16 @@ const styles = StyleSheet.create({
   item: {
     flexDirection: 'row',
     gap: spacing.md,
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
+    backgroundColor: glass.surface,
+    borderRadius: radii.xl,
+    borderWidth: 1,
+    borderColor: glass.border,
     padding: spacing.md,
-    shadowColor: colors.ink,
-    shadowOpacity: 0.05,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 2,
   },
-  itemUnread: { backgroundColor: '#F6FCF8' },
+  itemUnread: {
+    backgroundColor: glass.brandTint,
+    borderColor: glass.brandBorder,
+  },
   itemIcon: {
     width: 40,
     height: 40,

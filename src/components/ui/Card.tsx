@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { colors, radii, shadows, spacing } from '@/theme';
+import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { glass, radii, spacing } from '@/theme';
 
 interface CardProps {
   children: ReactNode;
@@ -14,7 +15,6 @@ export function Card({ children, style, padded = true, tone = 'default' }: CardP
     <View
       style={[
         styles.card,
-        tone === 'default' && styles.elevated,
         padded && styles.padded,
         tone === 'surface2' && styles.surface2,
         tone === 'brand' && styles.brandTone,
@@ -22,6 +22,13 @@ export function Card({ children, style, padded = true, tone = 'default' }: CardP
         style,
       ]}
     >
+      <LinearGradient
+        pointerEvents="none"
+        colors={['rgba(255,255,255,0.62)', 'rgba(255,255,255,0.10)']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
       {children}
     </View>
   );
@@ -29,24 +36,32 @@ export function Card({ children, style, padded = true, tone = 'default' }: CardP
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
+    backgroundColor: glass.surface,
+    borderRadius: radii.xl,
+    borderWidth: 1,
+    borderColor: glass.border,
+    overflow: 'hidden',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#083F20',
+        shadowOpacity: 0.1,
+        shadowRadius: 22,
+        shadowOffset: { width: 0, height: 10 },
+      },
+      default: {},
+    }),
   },
-  elevated: { ...shadows.card },
   padded: { padding: spacing.lg },
   surface2: {
-    backgroundColor: colors.surface2,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.line,
+    backgroundColor: glass.surfaceSoft,
+    borderColor: glass.borderMuted,
   },
   brandTone: {
-    backgroundColor: colors.brandWashSolid,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.brandBorder,
+    backgroundColor: glass.brandTint,
+    borderColor: glass.brandBorder,
   },
   infoTone: {
-    backgroundColor: colors.infoWashSolid,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.infoBorder,
+    backgroundColor: glass.infoTint,
+    borderColor: glass.infoBorder,
   },
 });

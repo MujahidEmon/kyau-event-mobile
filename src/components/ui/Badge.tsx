@@ -31,6 +31,8 @@ const styles = StyleSheet.create({
     height: 24,
     paddingHorizontal: 9,
     borderRadius: radii.sm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.65)',
   },
   dot: { width: 5, height: 5, borderRadius: 3 },
   text: {

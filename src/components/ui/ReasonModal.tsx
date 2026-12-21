@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { Button } from './Button';
 import { TextField } from './TextField';
-import { colors, fonts, radii, shadows, spacing } from '@/theme';
+import { colors, fonts, glass, radii, spacing } from '@/theme';
 
 interface ReasonModalProps {
   visible: boolean;
@@ -117,11 +117,12 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 420,
-    backgroundColor: colors.surface,
+    backgroundColor: glass.surfaceStrong,
     borderRadius: radii.xl,
+    borderWidth: 1,
+    borderColor: glass.border,
     padding: spacing.xl,
     gap: spacing.md,
-    ...shadows.floating,
   },
   title: {
     fontFamily: fonts.bold,

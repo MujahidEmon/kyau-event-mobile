@@ -8,7 +8,7 @@ import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
 import { EmptyState, ErrorState } from '@/components/ui/States';
 import { SkeletonList } from '@/components/ui/Skeleton';
-import { colors, fonts, radii, spacing } from '@/theme';
+import { colors, fonts, glass, radii, spacing } from '@/theme';
 import { formatDate, titleCase } from '@/lib/format';
 import { useFoldableLayout } from '@/foldable/use-foldable-layout';
 
@@ -126,13 +126,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.md,
     padding: spacing.md,
-    borderRadius: radii.lg,
-    backgroundColor: colors.surface,
-    shadowColor: colors.ink,
-    shadowOpacity: 0.06,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 2,
+    borderRadius: radii.xl,
+    backgroundColor: glass.surface,
+    borderWidth: 1,
+    borderColor: glass.border,
   },
   iconWrap: {
     width: 42,

@@ -116,11 +116,18 @@ export default function EventDetailScreen() {
       </View>
 
       <LinearGradient
-        colors={['#0D5C31', '#072B16']}
+        colors={['#0D5C31', '#0F8943', '#072B16']}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={styles.cover}
       >
+        <LinearGradient
+          colors={['rgba(255,255,255,0.12)', 'rgba(4,12,8,0.42)']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+        <View pointerEvents="none" style={styles.coverOrb} />
         <Image source={LOGO} style={styles.coverLogo} resizeMode="contain" />
         <View style={styles.coverBadge}>
           <Ionicons name="calendar-outline" size={13} color="#FFFFFF" />
@@ -288,13 +295,24 @@ const styles = StyleSheet.create({
   },
   topLabel: { flex: 1, fontSize: 12.5, fontWeight: '600', color: colors.ink2 },
   cover: {
-    height: 190,
-    borderRadius: radii.xl,
+    height: 200,
+    borderRadius: radii.xxl,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.22)',
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  coverLogo: { width: 150, height: 120, opacity: 0.92 },
+  coverOrb: {
+    position: 'absolute',
+    width: 220,
+    height: 220,
+    borderRadius: 999,
+    right: -80,
+    top: -90,
+    backgroundColor: 'rgba(255,255,255,0.10)',
+  },
+  coverLogo: { width: 160, height: 126, opacity: 0.9 },
   coverBadge: {
     position: 'absolute',
     left: spacing.md,
@@ -302,10 +320,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
     borderRadius: radii.pill,
-    backgroundColor: 'rgba(4, 12, 8, 0.42)',
+    backgroundColor: 'rgba(8, 44, 24, 0.42)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.24)',
   },
   coverBadgeText: { fontSize: 11, fontWeight: '600', color: '#FFFFFF' },
   titleBlock: { gap: spacing.sm },

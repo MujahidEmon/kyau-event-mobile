@@ -40,6 +40,22 @@ export const colors = {
 export const brandGradient = ['#083F20', '#0B6C34', '#0F8943'] as const;
 export const headerGradient = ['#042512', '#083F20', '#0B6C34', '#0F8943'] as const;
 
+export const glass = {
+  background: ['#F6FBF8', '#E8F4ED', '#F3FAF6'] as const,
+  surface: 'rgba(255,255,255,0.62)',
+  surfaceStrong: 'rgba(255,255,255,0.78)',
+  surfaceSoft: 'rgba(255,255,255,0.42)',
+  border: 'rgba(255,255,255,0.88)',
+  borderMuted: 'rgba(255,255,255,0.58)',
+  brandTint: 'rgba(232,245,238,0.78)',
+  brandBorder: 'rgba(207,229,216,0.86)',
+  infoTint: 'rgba(234,244,249,0.78)',
+  infoBorder: 'rgba(213,229,236,0.88)',
+  accentTint: 'rgba(255,243,234,0.80)',
+  dark: 'rgba(8,44,24,0.82)',
+  darkBorder: 'rgba(255,255,255,0.16)',
+} as const;
+
 export const spacing = {
   xxs: 2,
   xs: 4,

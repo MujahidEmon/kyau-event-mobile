@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
 import { EmptyState } from '@/components/ui/States';
-import { colors, fonts, radii, spacing } from '@/theme';
+import { colors, fonts, glass, radii, spacing } from '@/theme';
 import { useFoldableLayout } from '@/foldable/use-foldable-layout';
 
 interface ManageSection {
@@ -271,15 +271,12 @@ const styles = StyleSheet.create({
   gridCard: {
     flexBasis: '47%',
     flexGrow: 1,
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
+    backgroundColor: glass.surface,
+    borderRadius: radii.xl,
+    borderWidth: 1,
+    borderColor: glass.border,
     padding: spacing.lg,
     gap: spacing.sm,
-    shadowColor: colors.ink,
-    shadowOpacity: 0.06,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 3,
   },
   gridTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   gridTitle: {
@@ -298,15 +295,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.md,
     padding: spacing.md,
-    borderRadius: radii.lg,
-    backgroundColor: colors.surface,
-    shadowColor: colors.ink,
-    shadowOpacity: 0.04,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 1,
+    borderRadius: radii.xl,
+    backgroundColor: glass.surface,
+    borderWidth: 1,
+    borderColor: glass.border,
   },
-  sectionRowActive: { backgroundColor: '#EDF8F1' },
+  sectionRowActive: { backgroundColor: glass.brandTint, borderColor: glass.brandBorder },
   sectionIcon: {
     width: 40,
     height: 40,

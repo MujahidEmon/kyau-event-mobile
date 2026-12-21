@@ -15,7 +15,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { BlurTargetView } from 'expo-blur';
+import { BlurTargetView, BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -29,7 +29,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import { useAuth } from '@/auth/context';
-import { colors, fonts, shadows } from '@/theme';
+import { colors, fonts, glass } from '@/theme';
 import {
   getPrimaryTabs,
   TAB_BAR_HEIGHT,
@@ -300,6 +300,17 @@ export function AppChrome({ children }: { children?: ReactNode }) {
           </BlurTargetView>
           <View pointerEvents="box-none" style={[styles.navWrap, { bottom: navBottom }]}>
             <View style={styles.tabbar}>
+              {Platform.OS !== 'web' ? (
+                <BlurView
+                  blurTarget={blurTargetRef}
+                  blurMethod="dimezisBlurView"
+                  intensity={46}
+                  tint="light"
+                  pointerEvents="none"
+                  style={[StyleSheet.absoluteFill, styles.tabbarBlur]}
+                />
+              ) : null}
+              <View pointerEvents="none" style={styles.tabbarTint} />
               <View style={styles.tabRow}>
                 {firstTwo.map((tab) => (
                   <TabButton
@@ -361,22 +372,22 @@ const styles = StyleSheet.create({
     width: 78,
     paddingHorizontal: 10,
     paddingBottom: 18,
-    backgroundColor: 'rgba(255,255,255,0.9)',
+    backgroundColor: glass.surface,
     alignItems: 'center',
     gap: 16,
     zIndex: 40,
-    elevation: 10,
-    borderRightWidth: StyleSheet.hairlineWidth,
-    borderRightColor: colors.line,
+    borderRightWidth: 1,
+    borderRightColor: glass.border,
   },
   railLogo: {
     width: 44,
     height: 44,
     borderRadius: 14,
-    backgroundColor: colors.surface,
+    backgroundColor: glass.surfaceStrong,
+    borderWidth: 1,
+    borderColor: glass.border,
     alignItems: 'center',
     justifyContent: 'center',
-    ...shadows.card,
   },
   railLogoImage: { width: 32, height: 32 },
   railNav: { alignItems: 'center', gap: 8 },
@@ -397,15 +408,19 @@ const styles = StyleSheet.create({
     borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.line,
+    backgroundColor: glass.surfaceStrong,
+    borderWidth: 1,
+    borderColor: glass.border,
     zIndex: 25,
-    elevation: 8,
-    shadowColor: colors.ink,
-    shadowOpacity: 0.12,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
+    ...Platform.select({
+      ios: {
+        shadowColor: '#083F20',
+        shadowOpacity: 0.12,
+        shadowRadius: 12,
+        shadowOffset: { width: 0, height: 5 },
+      },
+      default: {},
+    }),
   },
   navWrap: {
     position: 'absolute',
@@ -413,17 +428,32 @@ const styles = StyleSheet.create({
     right: 12,
     paddingTop: 24,
     zIndex: 40,
-    elevation: 12,
   },
   tabbar: {
     height: TAB_BAR_HEIGHT,
-    borderRadius: 24,
-    backgroundColor: '#FFFFFF',
-    shadowColor: colors.ink,
-    shadowOpacity: 0.16,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 14 },
-    elevation: 12,
+    borderRadius: 26,
+    backgroundColor: glass.surfaceStrong,
+    borderWidth: 1,
+    borderColor: glass.border,
+    ...Platform.select({
+      ios: {
+        shadowColor: '#083F20',
+        shadowOpacity: 0.16,
+        shadowRadius: 24,
+        shadowOffset: { width: 0, height: 12 },
+      },
+      default: {},
+    }),
+  },
+  tabbarBlur: { borderRadius: 25 },
+  tabbarTint: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: 25,
+    backgroundColor: 'rgba(255,255,255,0.46)',
   },
   tabRow: {
     height: TAB_BAR_HEIGHT,

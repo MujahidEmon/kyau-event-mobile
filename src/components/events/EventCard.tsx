@@ -1,35 +1,42 @@
-import {
-  Image,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { Badge } from '@/components/ui/Badge';
-import { colors, fonts, radii, shadows, spacing } from '@/theme';
+import { colors, fonts, glass, radii, spacing } from '@/theme';
 import { formatCurrency, formatDateTime, statusTone, titleCase } from '@/lib/format';
 import type { EventSummary } from '@/types/api';
 
 const LOGO = require('@/assets/images/logo.png');
 
-const COVER_GRADIENTS: (readonly [string, string])[] = [
-  ['#0D5C31', '#072B16'],
-  ['#D96824', '#7A2C08'],
-  ['#2D6D86', '#102D38'],
+const COVER_GRADIENTS: (readonly [string, string, string])[] = [
+  ['#0D5C31', '#0F8943', '#072B16'],
+  ['#D96824', '#F09A55', '#7A2C08'],
+  ['#2D6D86', '#3E8FA9', '#102D38'],
+  ['#1E5B4A', '#2E8068', '#0A2A21'],
 ];
 
-function coverGradient(event: EventSummary): readonly [string, string] {
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+
+export function coverGradient(event: EventSummary): readonly [string, string, string] {
   const seed = (event.title?.charCodeAt(0) ?? 0) + (event.category?.name?.charCodeAt(0) ?? 0);
   return COVER_GRADIENTS[seed % COVER_GRADIENTS.length];
 }
 
-function isRegistrationOpen(event: EventSummary, now: number): boolean {
+export function isRegistrationOpen(event: EventSummary, now: number): boolean {
   if (event.status !== 'PUBLISHED' || now <= 0) return false;
   const open = event.registrationOpenAt ? new Date(event.registrationOpenAt).getTime() <= now : true;
   const close = event.registrationCloseAt ? new Date(event.registrationCloseAt).getTime() >= now : true;
   return open && close;
+}
+
+export function eventDateParts(startAt?: string | null): { day: string; month: string } {
+  if (!startAt) return { day: '--', month: '---' };
+  const date = new Date(startAt);
+  if (Number.isNaN(date.getTime())) return { day: '--', month: '---' };
+  return {
+    day: String(date.getDate()).padStart(2, '0'),
+    month: MONTHS[date.getMonth()] ?? '---',
+  };
 }
 
 interface EventCardProps {
@@ -44,7 +51,7 @@ export function EventCard({
   event,
   now = 0,
   onPress,
-  actionLabel = 'View',
+  actionLabel = 'View event',
   onAction,
 }: EventCardProps) {
   const open = isRegistrationOpen(event, now);
@@ -55,30 +62,8 @@ export function EventCard({
   const capacity = event.capacity ?? null;
   const registered = event.registeredCount ?? 0;
   const seatsLeft = capacity !== null ? Math.max(capacity - registered, 0) : null;
-
-  const cover = (
-    <LinearGradient
-      colors={coverGradient(event)}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={styles.cover}
-    >
-      <Image source={LOGO} style={styles.watermark} resizeMode="contain" />
-      <View style={styles.coverTopRow}>
-        <View style={styles.categoryPill}>
-          <Text style={styles.categoryText} numberOfLines={1}>
-            {event.category?.name ?? 'Event'}
-          </Text>
-        </View>
-        <View style={styles.statusPill}>
-          <View style={[styles.statusDot, { backgroundColor: open ? '#6FF2A6' : '#E6B3A8' }]} />
-          <Text style={styles.statusText}>
-            {open ? 'Registration open' : titleCase(event.status)}
-          </Text>
-        </View>
-      </View>
-    </LinearGradient>
-  );
+  const dateParts = eventDateParts(event.startAt);
+  const hostLabel = event.department?.name ?? 'KYAU Events';
 
   return (
     <Pressable
@@ -86,7 +71,46 @@ export function EventCard({
       disabled={!onPress}
       style={({ pressed }) => [styles.card, pressed && onPress ? styles.cardPressed : null]}
     >
-      {cover}
+      <LinearGradient
+        colors={coverGradient(event)}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.cover}
+      >
+        <LinearGradient
+          colors={['rgba(255,255,255,0.12)', 'rgba(4,12,8,0.38)']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+        <Image source={LOGO} style={styles.watermark} resizeMode="contain" />
+        <View style={styles.coverTopRow}>
+          <View style={styles.categoryPill}>
+            <Text style={styles.categoryText} numberOfLines={1}>
+              {event.category?.name ?? 'Event'}
+            </Text>
+          </View>
+          <View style={styles.statusPill}>
+            <View style={[styles.statusDot, { backgroundColor: open ? '#6FF2A6' : '#E6B3A8' }]} />
+            <Text style={styles.statusText}>
+              {open ? 'Registration open' : titleCase(event.status)}
+            </Text>
+          </View>
+        </View>
+        <View style={styles.coverBottomRow}>
+          <View style={styles.dateTile}>
+            <Text style={styles.dateDay}>{dateParts.day}</Text>
+            <Text style={styles.dateMonth}>{dateParts.month}</Text>
+          </View>
+          <View style={styles.hostPill}>
+            <Ionicons name="sparkles-outline" size={12} color="rgba(255,255,255,0.92)" />
+            <Text style={styles.hostText} numberOfLines={1}>
+              {hostLabel}
+            </Text>
+          </View>
+        </View>
+      </LinearGradient>
+
       <View style={styles.body}>
         <Text style={styles.title} numberOfLines={2}>
           {event.title}
@@ -98,22 +122,24 @@ export function EventCard({
         ) : null}
 
         <View style={styles.metaRow}>
-          <Ionicons name="calendar-outline" size={14} color={colors.ink3} />
+          <Ionicons name="time-outline" size={14} color={colors.brandStrong} />
           <Text style={styles.metaText}>{formatDateTime(event.startAt)}</Text>
         </View>
         {event.venue || event.venueRef?.name ? (
           <View style={styles.metaRow}>
-            <Ionicons name="location-outline" size={14} color={colors.ink3} />
+            <Ionicons name="location-outline" size={14} color={colors.brandStrong} />
             <Text style={styles.metaText} numberOfLines={1}>
               {event.venueRef?.name ?? event.venue}
-              {event.department?.code ? ` · ${event.department.code}` : ''}
+              {event.venueRef?.location ? ` · ${event.venueRef.location}` : ''}
             </Text>
           </View>
         ) : null}
 
         <View style={styles.badgeRow}>
           <Badge label={fee} tone={paid ? 'accent' : 'ok'} dot={false} />
-          {event.requiresApproval ? <Badge label="Approval required" tone="quiet" dot={false} /> : null}
+          {event.requiresApproval ? (
+            <Badge label="Approval required" tone="quiet" dot={false} />
+          ) : null}
           {seatsLeft !== null ? (
             <Badge label={`${seatsLeft} seats left`} tone="brand" />
           ) : null}
@@ -128,10 +154,16 @@ export function EventCard({
           {actionLabel ? (
             <Pressable
               onPress={onAction ?? onPress}
-              style={({ pressed }) => [styles.action, pressed && { opacity: 0.8 }]}
+              style={({ pressed }) => [styles.action, pressed && { opacity: 0.86 }]}
             >
+              <LinearGradient
+                colors={['#17B978', '#0A9A64', '#087A50']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
               <Text style={styles.actionText}>{actionLabel}</Text>
-              <Ionicons name="arrow-forward" size={14} color="#FFFDF7" />
+              <Ionicons name="arrow-forward" size={14} color="#FFFFFF" />
             </Pressable>
           ) : null}
         </View>
@@ -142,26 +174,37 @@ export function EventCard({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.xl,
-    padding: 9,
-    ...shadows.card,
+    backgroundColor: glass.surfaceStrong,
+    borderRadius: radii.xxl,
+    borderWidth: 1,
+    borderColor: glass.border,
+    padding: 8,
+    overflow: 'hidden',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#083F20',
+        shadowOpacity: 0.12,
+        shadowRadius: 24,
+        shadowOffset: { width: 0, height: 12 },
+      },
+      default: {},
+    }),
   },
   cardPressed: { transform: [{ scale: 0.985 }], opacity: 0.96 },
   cover: {
-    height: 148,
-    borderRadius: radii.lg,
+    height: 158,
+    borderRadius: radii.xl,
     padding: spacing.md,
     overflow: 'hidden',
-    justifyContent: 'flex-start',
+    justifyContent: 'space-between',
   },
   watermark: {
     position: 'absolute',
-    right: -10,
-    bottom: -22,
-    width: 150,
-    height: 150,
-    opacity: 0.16,
+    right: -14,
+    bottom: -26,
+    width: 168,
+    height: 168,
+    opacity: 0.15,
   },
   coverTopRow: {
     flexDirection: 'row',
@@ -170,10 +213,12 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   categoryPill: {
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: radii.pill,
-    backgroundColor: 'rgba(4, 12, 8, 0.3)',
+    backgroundColor: 'rgba(5, 18, 11, 0.28)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.22)',
   },
   categoryText: {
     fontFamily: fonts.bold,
@@ -181,16 +226,18 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 1,
     textTransform: 'uppercase',
-    color: 'rgba(255,255,255,0.94)',
+    color: 'rgba(255,255,255,0.96)',
   },
   statusPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    height: 24,
-    paddingHorizontal: 9,
+    height: 26,
+    paddingHorizontal: 10,
     borderRadius: radii.pill,
-    backgroundColor: 'rgba(20, 40, 30, 0.44)',
+    backgroundColor: 'rgba(12, 32, 20, 0.42)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
   },
   statusDot: { width: 5, height: 5, borderRadius: 3 },
   statusText: {
@@ -199,7 +246,54 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#FFFFFF',
   },
-  body: { paddingHorizontal: 7, paddingTop: spacing.md, paddingBottom: 4, gap: 6 },
+  coverBottomRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  dateTile: {
+    width: 48,
+    height: 48,
+    borderRadius: 15,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.26)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dateDay: {
+    fontFamily: fonts.bold,
+    fontSize: 17,
+    lineHeight: 19,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  dateMonth: {
+    fontSize: 8,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    color: 'rgba(255,255,255,0.78)',
+  },
+  hostPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    maxWidth: '72%',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.20)',
+  },
+  hostText: {
+    flexShrink: 1,
+    fontSize: 10,
+    fontWeight: '700',
+    color: 'rgba(255,255,255,0.92)',
+  },
+  body: { paddingHorizontal: 8, paddingTop: spacing.md, paddingBottom: 6, gap: 7 },
   title: {
     fontFamily: fonts.bold,
     fontSize: 18,
@@ -213,8 +307,8 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: colors.ink3,
   },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  metaText: { flex: 1, fontSize: 11.5, color: colors.ink3 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  metaText: { flex: 1, fontSize: 11.5, color: colors.ink2 },
   badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 },
   footer: {
     flexDirection: 'row',
@@ -225,18 +319,18 @@ const styles = StyleSheet.create({
   },
   footerBadge: { alignSelf: 'center' },
   action: {
-    height: 36,
-    paddingHorizontal: 14,
-    borderRadius: radii.sm,
-    backgroundColor: colors.brandInk,
+    height: 38,
+    paddingHorizontal: 16,
+    borderRadius: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    overflow: 'hidden',
   },
   actionText: {
     fontFamily: fonts.bold,
     fontSize: 12,
     fontWeight: '700',
-    color: '#FFFDF7',
+    color: '#FFFFFF',
   },
 });

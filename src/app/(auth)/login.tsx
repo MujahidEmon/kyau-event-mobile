@@ -17,6 +17,7 @@ import { useAuth } from '@/auth/context';
 import { describeError } from '@/api/errors';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { GlassBackdrop } from '@/components/ui/GlassBackdrop';
 import { TextField } from '@/components/ui/TextField';
 import { LoadingState } from '@/components/ui/States';
 import { API_BASE_URL, API_URL_CONFIGURED } from '@/config/env';
@@ -79,6 +80,7 @@ export default function LoginScreen() {
 
   return (
     <SafeAreaView style={styles.root}>
+      <GlassBackdrop />
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -216,6 +218,8 @@ const styles = StyleSheet.create({
   },
   hero: {
     borderRadius: radii.xxl,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
     padding: spacing.xl,
     paddingTop: spacing.xxl,
     overflow: 'hidden',
@@ -266,7 +270,7 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.74)',
     maxWidth: 320,
   },
-  formCard: { gap: spacing.lg },
+  formCard: { gap: spacing.lg, marginTop: -28 },
   formHeader: { gap: 3 },
   formTitle: {
     fontFamily: fonts.bold,

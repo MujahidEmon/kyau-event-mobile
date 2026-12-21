@@ -8,7 +8,7 @@ import {
   type TextInputProps,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fonts, radii, spacing } from '@/theme';
+import { colors, fonts, glass, radii, spacing } from '@/theme';
 
 interface TextFieldProps extends TextInputProps {
   label?: string;
@@ -96,20 +96,15 @@ const styles = StyleSheet.create({
     color: colors.ink2,
   },
   inputWrap: {
-    minHeight: 48,
+    minHeight: 50,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     paddingHorizontal: spacing.md,
-    borderRadius: radii.md,
-    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    backgroundColor: glass.surface,
     borderWidth: 1,
-    borderColor: 'transparent',
-    shadowColor: colors.ink,
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 1,
+    borderColor: glass.border,
   },
   inputWrapMultiline: {
     alignItems: 'flex-start',
@@ -118,7 +113,7 @@ const styles = StyleSheet.create({
   },
   inputWrapFocused: {
     borderColor: colors.brand,
-    backgroundColor: colors.surface,
+    backgroundColor: glass.surfaceStrong,
   },
   inputWrapError: { borderColor: colors.badInk },
   multilineIcon: { marginTop: 12 },

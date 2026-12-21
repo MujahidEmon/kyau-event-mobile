@@ -11,7 +11,7 @@ import DateTimePicker, { type DateTimePickerEvent } from '@react-native-communit
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from './Button';
 import { TextField } from './TextField';
-import { colors, fonts, radii, spacing } from '@/theme';
+import { colors, fonts, glass, radii, spacing } from '@/theme';
 import { formatDateTime } from '@/lib/format';
 
 interface DateTimeFieldProps {
@@ -184,20 +184,15 @@ const styles = StyleSheet.create({
   label: { fontFamily: fonts.bold, fontSize: 11.5, fontWeight: '700', color: colors.ink2 },
   required: { color: colors.accentStrong },
   trigger: {
-    minHeight: 48,
+    minHeight: 50,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     paddingHorizontal: spacing.md,
-    borderRadius: radii.md,
-    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    backgroundColor: glass.surface,
     borderWidth: 1,
-    borderColor: 'transparent',
-    shadowColor: colors.ink,
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 1,
+    borderColor: glass.border,
   },
   triggerError: { borderColor: colors.badInk },
   valueText: { flex: 1, fontSize: 13, fontWeight: '600', color: colors.ink },
@@ -207,7 +202,9 @@ const styles = StyleSheet.create({
   modalRoot: { flex: 1, justifyContent: 'flex-end' },
   modalScrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(8,17,13,0.5)' },
   modalCard: {
-    backgroundColor: colors.surface,
+    backgroundColor: glass.surfaceStrong,
+    borderTopWidth: 1,
+    borderColor: glass.border,
     borderTopLeftRadius: radii.xxl,
     borderTopRightRadius: radii.xxl,
     padding: spacing.xl,
@@ -220,7 +217,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 10,
-    backgroundColor: colors.surface2,
+    backgroundColor: glass.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -228,7 +225,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     padding: 4,
     borderRadius: radii.md,
-    backgroundColor: colors.surface3,
+    backgroundColor: glass.surfaceSoft,
+    borderWidth: 1,
+    borderColor: glass.borderMuted,
     gap: 4,
   },
   modeButton: {
@@ -238,7 +237,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  modeButtonActive: { backgroundColor: colors.surface },
+  modeButtonActive: { backgroundColor: glass.surfaceStrong },
   modeText: { fontSize: 12, fontWeight: '600', color: colors.ink3 },
   modeTextActive: { color: colors.ink, fontWeight: '700' },
   picker: { height: 190 },

@@ -2,7 +2,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { Ionicons } from '@expo/vector-icons';
 import { TextField } from '@/components/ui/TextField';
 import { useToast } from '@/components/ui/Toast';
-import { colors, fonts, radii, spacing } from '@/theme';
+import { colors, fonts, glass, radii, spacing } from '@/theme';
 import { pickDocumentFile, type PickedFile } from '@/lib/pickers';
 import type {
   RegistrationFieldType,
@@ -221,9 +221,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 13,
     paddingVertical: 8,
     borderRadius: radii.pill,
-    backgroundColor: colors.surface,
+    backgroundColor: glass.surface,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: glass.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -237,7 +237,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: spacing.sm,
-    backgroundColor: colors.surface,
+    backgroundColor: glass.surface,
     borderRadius: radii.md,
     padding: spacing.md,
   },
@@ -257,7 +257,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    backgroundColor: colors.surface,
+    backgroundColor: glass.surface,
     borderRadius: radii.md,
     padding: spacing.md,
   },
@@ -287,7 +287,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     paddingHorizontal: spacing.md,
     borderRadius: radii.md,
-    backgroundColor: colors.surface,
+    backgroundColor: glass.surface,
     borderWidth: 1,
     borderStyle: 'dashed',
     borderColor: colors.line2,

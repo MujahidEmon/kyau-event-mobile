@@ -11,7 +11,7 @@ import {
 import { Animated, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fonts, radii, shadows, spacing } from '@/theme';
+import { colors, fonts, glass, radii, spacing } from '@/theme';
 
 type ToastTone = 'ok' | 'error' | 'info' | 'warn';
 
@@ -126,8 +126,9 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.md,
     borderRadius: radii.lg,
-    backgroundColor: colors.surface,
-    ...shadows.floating,
+    backgroundColor: 'rgba(255,255,255,0.94)',
+    borderWidth: 1,
+    borderColor: glass.border,
   },
   iconWrap: {
     width: 30,
