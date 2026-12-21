@@ -153,12 +153,31 @@ export const departmentsApi = {
     const response = await api.get('/departments', { params: cleanParams(params) });
     return unwrapList(response);
   },
+  async updateStatus(id: string, status: 'ACTIVE' | 'INACTIVE'): Promise<any> {
+    const response = await api.patch(`/departments/${id}/status`, { status });
+    return unwrap(response);
+  },
 };
 
 export const categoriesApi = {
   async list(params?: Query): Promise<{ data: any[]; meta: any }> {
     const response = await api.get('/event-categories', { params: cleanParams(params) });
     return unwrapList(response);
+  },
+  async update(id: string, input: { isActive?: boolean; displayOrder?: number }): Promise<any> {
+    const response = await api.patch(`/event-categories/${id}`, input);
+    return unwrap(response);
+  },
+};
+
+export const usersApi = {
+  async list(params?: Query): Promise<{ data: any[]; meta: any }> {
+    const response = await api.get('/users', { params: cleanParams(params) });
+    return unwrapList(response);
+  },
+  async updateStatus(id: string, status: 'ACTIVE' | 'INACTIVE'): Promise<any> {
+    const response = await api.patch(`/users/${id}/status`, { status });
+    return unwrap(response);
   },
 };
 
@@ -340,12 +359,99 @@ export const certificatesApi = {
     const response = await api.get(`/registrations/${registrationId}/certificate`);
     return unwrap(response);
   },
+  async getConfig(eventId: string): Promise<any> {
+    const response = await api.get(`/events/${eventId}/certificate-config`);
+    return unwrap(response);
+  },
+  async saveConfig(
+    eventId: string,
+    input: {
+      enabled: boolean;
+      title: string;
+      bodyTemplate?: string;
+      minAttendancePercentage?: number;
+    },
+  ): Promise<any> {
+    const response = await api.put(`/events/${eventId}/certificate-config`, {
+      minAttendancePercentage: 0,
+      ...input,
+    });
+    return unwrap(response);
+  },
+  async listForEvent(eventId: string, params?: Query): Promise<{ data: CertificateInfo[]; meta: any }> {
+    const response = await api.get(`/events/${eventId}/certificates`, {
+      params: cleanParams(params),
+    });
+    return unwrapList<CertificateInfo>(response);
+  },
+  async listEligible(eventId: string, params?: Query): Promise<{ data: any[]; meta: any }> {
+    const response = await api.get(`/events/${eventId}/certificates/eligible`, {
+      params: cleanParams(params),
+    });
+    return unwrapList(response);
+  },
+  async bulkIssue(eventId: string): Promise<any> {
+    const response = await api.post(`/events/${eventId}/certificates/bulk`, {});
+    return unwrap(response);
+  },
+  async issueForRegistration(registrationId: string): Promise<CertificateInfo> {
+    const response = await api.post(`/registrations/${registrationId}/certificate`, {});
+    return unwrap(response);
+  },
+  async revoke(certificateId: string, reason: string): Promise<CertificateInfo> {
+    const response = await api.post(`/certificates/${certificateId}/revoke`, { reason });
+    return unwrap(response);
+  },
+  async reissue(certificateId: string): Promise<CertificateInfo> {
+    const response = await api.post(`/certificates/${certificateId}/reissue`, {});
+    return unwrap(response);
+  },
   async downloadPdf(certificateId: string): Promise<ArrayBuffer> {
     const response = await api.get(`/certificates/${certificateId}/download`, {
       responseType: 'arraybuffer',
       timeout: 60000,
     });
     return response.data as ArrayBuffer;
+  },
+};
+
+export const venuesApi = {
+  async list(params?: Query): Promise<{ data: any[]; meta: any }> {
+    const response = await api.get('/venues', { params: cleanParams(params) });
+    return unwrapList(response);
+  },
+  async allocations(params?: Query): Promise<{ data: any[]; meta: any }> {
+    const response = await api.get('/venue-allocations', { params: cleanParams(params) });
+    return unwrapList(response);
+  },
+  async eventAllocations(eventId: string): Promise<any[]> {
+    const response = await api.get(`/events/${eventId}/allocations`);
+    return unwrap(response);
+  },
+  async requestAllocation(
+    eventId: string,
+    input: { venueId: string; purpose?: string },
+  ): Promise<any> {
+    const response = await api.post(`/events/${eventId}/allocations`, input);
+    return unwrap(response);
+  },
+  async approveAllocation(allocationId: string, note?: string): Promise<any> {
+    const response = await api.post(
+      `/venue-allocations/${allocationId}/approve`,
+      note ? { note } : {},
+    );
+    return unwrap(response);
+  },
+  async rejectAllocation(allocationId: string, note: string): Promise<any> {
+    const response = await api.post(`/venue-allocations/${allocationId}/reject`, { note });
+    return unwrap(response);
+  },
+  async cancelAllocation(allocationId: string, reason?: string): Promise<any> {
+    const response = await api.post(
+      `/venue-allocations/${allocationId}/cancel`,
+      reason ? { reason } : {},
+    );
+    return unwrap(response);
   },
 };
 

@@ -82,10 +82,11 @@ const SECTIONS: ManageSection[] = [
   {
     key: 'certificates',
     title: 'Certificates',
-    description: 'Issue, revoke and download participation certificates.',
+    description: 'Configure, issue, revoke and download participation certificates.',
     icon: 'ribbon-outline',
-    anyPermissions: ['certificate:issue', 'certificate:read_self'],
-    phase: 'Phase 4',
+    anyPermissions: ['certificate:issue', 'certificate:read_self', 'event:update'],
+    phase: 'Phase 4B',
+    route: '/manage/certificates',
   },
   {
     key: 'committees',
@@ -99,18 +100,26 @@ const SECTIONS: ManageSection[] = [
   {
     key: 'venues',
     title: 'Venues & allocations',
-    description: 'Request rooms, review allocations and manage venues.',
+    description: 'Request rooms, review allocations and browse venues.',
     icon: 'business-outline',
     anyPermissions: ['venue:manage', 'venue:approve', 'venue:request', 'venue:read'],
-    phase: 'Phase 4',
+    phase: 'Phase 4B',
+    route: '/manage/venues',
   },
   {
     key: 'admin',
     title: 'People & departments',
-    description: 'Users, roles, departments and categories.',
+    description: 'Users, departments and categories.',
     icon: 'person-add-outline',
-    anyPermissions: ['user:read_dept', 'user:create', 'department:read'],
-    phase: 'Phase 4',
+    anyPermissions: [
+      'user:read_dept',
+      'user:create',
+      'department:read',
+      'category:update',
+      'category:create',
+    ],
+    phase: 'Phase 4B',
+    route: '/manage/admin',
   },
 ];
 

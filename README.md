@@ -48,11 +48,13 @@ Implemented:
 - Push notifications: backend token registration/unregistration, Expo token refresh listener, notification deep links (event/registration/alerts), Android channel setup.
 - Staff/admin operations (Phase 4A): role-scoped event picker, HOD/final event approvals queue, event registrations list with filters/search/approve/reject, payments configuration summary + submissions queue, payment review screen (proof preview, verify, reject, request resubmission, under-review, Send Ticket), QR check-in scanner with manual token entry, event reports with CSV export, and my committees with task status updates.
 - Event management (Phase 4B): managed events list with search/status filters, create/edit event form with native date-time pickers, category/department selectors, registration/attendance toggles, manual payment configuration, lifecycle actions (submit, HOD/final approve/reject, publish, complete, cancel, archive), status history, and links to event operations.
+- Certificate administration: per-event certificate config, eligible roster, single/bulk issue, download/share, revoke with reason, and reissue.
+- Venues & allocations: catalogue list with booking state, allocation queue with approve/reject/cancel, and HOD room request flow.
+- Administration: user directory/search with activate/deactivate, department list with status toggle, and category enable/disable.
 - Brand assets/icons/splash and EAS build profiles (`eas.json`).
 
 Planned next (see the mobile development plan):
 - Phase 2: verify push delivery end-to-end on a development build.
-- Phase 4B remaining: certificates admin, venues/allocations, users/departments admin config.
 - Phase 5: foldable hinge/flex-mode extensions and motion polish.
 
 ## Push notifications setup
