@@ -10,7 +10,8 @@ import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Screen } from '@/components/ui/Screen';
 import { TextField } from '@/components/ui/TextField';
-import { EmptyState, ErrorState, LoadingState } from '@/components/ui/States';
+import { EmptyState, ErrorState } from '@/components/ui/States';
+import { SkeletonEventCards, SkeletonStatGrid } from '@/components/ui/Skeleton';
 import { EventCard } from '@/components/events/EventCard';
 import { isStaffUser } from '@/permissions';
 import { colors, fonts, radii, spacing } from '@/theme';
@@ -60,6 +61,11 @@ export default function HomeScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const staff = isStaffUser(me);
+  const canParticipate = canAny([
+    'registration:read_self',
+    'registration:create_self',
+    'payment:submit_self',
+  ]);
   const now = useNow();
   const { isTwoPane } = useFoldableLayout();
   const [search, setSearch] = useState('');
@@ -200,7 +206,9 @@ export default function HomeScreen() {
         </Card>
       ) : null}
 
-      {dashboardQuery.data && dashboardQuery.data.scope !== 'NONE' ? (
+      {dashboardQuery.isLoading ? (
+        <SkeletonStatGrid count={4} />
+      ) : dashboardQuery.data && dashboardQuery.data.scope !== 'NONE' ? (
         <View style={styles.statsGrid}>
           <StatCard
             icon="calendar-outline"
@@ -237,20 +245,24 @@ export default function HomeScreen() {
             value={filteredEvents.length}
             hint={staff ? 'Managed events' : 'Upcoming events'}
           />
-          <StatCard
-            icon="qr-code-outline"
-            label="My registrations"
-            value={registrations.length}
-            hint={confirmedCount ? `${confirmedCount} confirmed` : 'No confirmations yet'}
-            tint={colors.infoWash}
-          />
-          <StatCard
-            icon="time-outline"
-            label="Pending payments"
-            value={pendingPayments}
-            hint={pendingPayments ? 'Awaiting verification' : 'All clear'}
-            tint={colors.accentWash}
-          />
+          {canParticipate ? (
+            <>
+              <StatCard
+                icon="qr-code-outline"
+                label="My registrations"
+                value={registrations.length}
+                hint={confirmedCount ? `${confirmedCount} confirmed` : 'No confirmations yet'}
+                tint={colors.infoWash}
+              />
+              <StatCard
+                icon="time-outline"
+                label="Pending payments"
+                value={pendingPayments}
+                hint={pendingPayments ? 'Awaiting verification' : 'All clear'}
+                tint={colors.accentWash}
+              />
+            </>
+          ) : null}
           <StatCard
             icon="notifications-outline"
             label="Unread alerts"
@@ -282,9 +294,7 @@ export default function HomeScreen() {
       </View>
 
       {eventsQuery.isLoading ? (
-        <Card>
-          <LoadingState label="Loading events…" />
-        </Card>
+        <SkeletonEventCards count={2} />
       ) : eventsQuery.isError ? (
         <Card>
           <ErrorState

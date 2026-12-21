@@ -164,7 +164,7 @@ export default function ProfileScreen() {
         fullWidth
         onPress={confirmSignOut}
       />
-      <Text style={styles.version}>KYAU Events Mobile · Phase 1 Foundation</Text>
+      <Text style={styles.version}>KYAU Events Mobile</Text>
     </Screen>
   );
 }

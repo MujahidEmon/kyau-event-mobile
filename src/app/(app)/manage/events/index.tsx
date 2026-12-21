@@ -9,7 +9,8 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
-import { EmptyState, ErrorState, LoadingState } from '@/components/ui/States';
+import { AccessDeniedState, EmptyState, ErrorState } from '@/components/ui/States';
+import { SkeletonList } from '@/components/ui/Skeleton';
 import { TextField } from '@/components/ui/TextField';
 import { colors, fonts, radii, spacing } from '@/theme';
 import { formatDateTime, statusTone, titleCase } from '@/lib/format';
@@ -27,7 +28,13 @@ const STATUS_FILTERS = [
 
 export default function ManageEventsScreen() {
   const router = useRouter();
-  const { can } = useAuth();
+  const { can, canAny } = useAuth();
+  const canAccessEvents = canAny([
+    'event:read_dept',
+    'event:read_any',
+    'event:read_assigned',
+    'event:create',
+  ]);
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [search, setSearch] = useState('');
 
@@ -49,6 +56,20 @@ export default function ManageEventsScreen() {
   }, [eventsQuery.data, statusFilter, search]);
 
   const canCreate = can('event:create');
+
+  if (!canAccessEvents) {
+    return (
+      <Screen>
+        <Card>
+          <AccessDeniedState
+            title="Event management is not available to you"
+            message="Managing events requires event access for your department or an assigned event."
+            onBack={() => router.back()}
+          />
+        </Card>
+      </Screen>
+    );
+  }
 
   return (
     <Screen
@@ -100,9 +121,7 @@ export default function ManageEventsScreen() {
       </View>
 
       {eventsQuery.isLoading ? (
-        <Card>
-          <LoadingState label="Loading events…" />
-        </Card>
+        <SkeletonList rows={4} />
       ) : eventsQuery.isError ? (
         <Card>
           <ErrorState

@@ -148,7 +148,7 @@ export const QUICK_ACTIONS: QuickAction[] = [
     icon: 'ribbon-outline',
     color: colors.accent,
     route: '/manage/certificates',
-    anyPermissions: ['certificate:issue', 'certificate:read_self', 'event:update'],
+    anyPermissions: ['certificate:issue', 'certificate:revoke', 'event:update'],
   },
   {
     key: 'committees',
@@ -164,7 +164,12 @@ export const QUICK_ACTIONS: QuickAction[] = [
     icon: 'business-outline',
     color: colors.brand,
     route: '/manage/venues',
-    anyPermissions: ['venue:manage', 'venue:approve', 'venue:request', 'venue:read'],
+    anyPermissions: [
+      'venue:manage',
+      'venue:approve',
+      'venue:request',
+      'venue:read_allocations',
+    ],
   },
   {
     key: 'people',
@@ -174,10 +179,17 @@ export const QUICK_ACTIONS: QuickAction[] = [
     route: '/manage/admin',
     anyPermissions: [
       'user:read_dept',
+      'user:read_any',
       'user:create',
+      'user:update',
+      'user:deactivate',
       'department:read',
+      'department:create',
+      'department:update',
+      'department:deactivate',
       'category:update',
       'category:create',
+      'category:deactivate',
     ],
   },
   {

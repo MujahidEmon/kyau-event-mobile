@@ -44,7 +44,7 @@ export function toApiError(error: unknown): ApiError {
   if (isAxiosError(error)) {
     if (!error.response) {
       return new ApiError({
-        message: 'Cannot reach the server. Check your connection and API URL.',
+        message: 'Cannot reach the KYAU Events server. Check your connection and try again.',
         isNetwork: true,
         code: error.code,
       });

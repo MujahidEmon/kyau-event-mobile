@@ -8,7 +8,8 @@ import { useAuth } from '@/auth/context';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
-import { EmptyState, ErrorState, LoadingState } from '@/components/ui/States';
+import { EmptyState, ErrorState } from '@/components/ui/States';
+import { SkeletonList } from '@/components/ui/Skeleton';
 import { colors, fonts, spacing } from '@/theme';
 import { formatDateTime, statusTone, titleCase } from '@/lib/format';
 import { useFoldableLayout } from '@/foldable/use-foldable-layout';
@@ -64,9 +65,7 @@ export function StaffEventPicker({
       </View>
 
       {eventsQuery.isLoading ? (
-        <Card>
-          <LoadingState label="Loading events in your scope…" />
-        </Card>
+        <SkeletonList rows={4} />
       ) : eventsQuery.isError ? (
         <Card>
           <ErrorState

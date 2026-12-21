@@ -10,7 +10,8 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { DateTimeField } from '@/components/ui/DateTimeField';
 import { Screen } from '@/components/ui/Screen';
-import { ErrorState, LoadingState } from '@/components/ui/States';
+import { ErrorState } from '@/components/ui/States';
+import { SkeletonForm } from '@/components/ui/Skeleton';
 import { TextField } from '@/components/ui/TextField';
 import { useToast } from '@/components/ui/Toast';
 import { colors, fonts, radii, spacing } from '@/theme';
@@ -213,7 +214,7 @@ export function EventForm({ mode, initial, onSaved }: EventFormProps) {
   if (categoriesQuery.isLoading || departmentsQuery.isLoading) {
     return (
       <Screen>
-        <LoadingState label="Preparing event form…" />
+        <SkeletonForm />
       </Screen>
     );
   }

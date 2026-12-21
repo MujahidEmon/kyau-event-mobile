@@ -5,10 +5,12 @@ import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { feedbackApi } from '@/api/endpoints';
 import { describeError, toApiError } from '@/api/errors';
+import { useAuth } from '@/auth/context';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
-import { EmptyState, ErrorState, LoadingState } from '@/components/ui/States';
+import { AccessDeniedState, EmptyState, ErrorState } from '@/components/ui/States';
+import { SkeletonForm } from '@/components/ui/Skeleton';
 import { TextField } from '@/components/ui/TextField';
 import { useToast } from '@/components/ui/Toast';
 import { colors, fonts, radii, spacing } from '@/theme';
@@ -21,6 +23,25 @@ interface AnswerState {
 }
 
 export default function FeedbackScreen() {
+  const router = useRouter();
+  const { can } = useAuth();
+  if (!can('feedback:submit_self')) {
+    return (
+      <Screen>
+        <Card>
+          <AccessDeniedState
+            title="Feedback is not available to you"
+            message="Submitting event feedback is available to registered participants."
+            onBack={() => router.back()}
+          />
+        </Card>
+      </Screen>
+    );
+  }
+  return <FeedbackContent />;
+}
+
+function FeedbackContent() {
   const { registrationId, eventId, title } = useLocalSearchParams<{
     registrationId: string;
     eventId?: string;
@@ -166,7 +187,7 @@ export default function FeedbackScreen() {
     return (
       <Screen>
         {header}
-        <LoadingState label="Loading feedback form…" />
+        <SkeletonForm withHeader={false} />
       </Screen>
     );
   }

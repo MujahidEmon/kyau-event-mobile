@@ -6,7 +6,8 @@ import { committeesApi } from '@/api/endpoints';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
-import { EmptyState, ErrorState, LoadingState } from '@/components/ui/States';
+import { EmptyState, ErrorState } from '@/components/ui/States';
+import { SkeletonList } from '@/components/ui/Skeleton';
 import { colors, fonts, radii, spacing } from '@/theme';
 import { formatDate, titleCase } from '@/lib/format';
 import { useFoldableLayout } from '@/foldable/use-foldable-layout';
@@ -37,9 +38,7 @@ export default function CommitteesScreen() {
       </View>
 
       {committeesQuery.isLoading ? (
-        <Card>
-          <LoadingState label="Loading your committees…" />
-        </Card>
+        <SkeletonList rows={4} />
       ) : committeesQuery.isError ? (
         <Card>
           <ErrorState

@@ -1,15 +1,19 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { eventsApi } from '@/api/endpoints';
+import { useAuth } from '@/auth/context';
 import { EventForm } from '@/components/events/EventForm';
-import { Screen } from '@/components/ui/Screen';
-import { ErrorState, LoadingState } from '@/components/ui/States';
 import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Screen } from '@/components/ui/Screen';
+import { AccessDeniedState, ErrorState } from '@/components/ui/States';
+import { SkeletonForm } from '@/components/ui/Skeleton';
 
 export default function EditEventScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const eventId = Array.isArray(id) ? id[0] : id;
   const router = useRouter();
+  const { canForEvent } = useAuth();
 
   const eventQuery = useQuery({
     queryKey: ['event', eventId],
@@ -20,7 +24,7 @@ export default function EditEventScreen() {
   if (eventQuery.isLoading) {
     return (
       <Screen>
-        <LoadingState label="Loading event…" />
+        <SkeletonForm />
       </Screen>
     );
   }
@@ -38,10 +42,25 @@ export default function EditEventScreen() {
     );
   }
 
+  const event = eventQuery.data;
+  if (!canForEvent('event:update', event.id, event.departmentId)) {
+    return (
+      <Screen>
+        <Card>
+          <AccessDeniedState
+            title="Editing is not available to you"
+            message="Editing this event requires the event:update permission for its department or assignment."
+            onBack={() => router.back()}
+          />
+        </Card>
+      </Screen>
+    );
+  }
+
   return (
     <EventForm
       mode="edit"
-      initial={eventQuery.data}
+      initial={event}
       onSaved={(savedId) => router.replace(`/manage/event/${savedId}` as never)}
     />
   );

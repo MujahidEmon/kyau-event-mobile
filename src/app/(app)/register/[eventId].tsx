@@ -11,7 +11,8 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
-import { ErrorState, LoadingState } from '@/components/ui/States';
+import { AccessDeniedState, ErrorState } from '@/components/ui/States';
+import { SkeletonForm } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import {
   FormFieldInput,
@@ -52,31 +53,46 @@ type SubmitResult = {
 export default function RegisterScreen() {
   const { eventId } = useLocalSearchParams<{ eventId: string }>();
   const router = useRouter();
-  const { me } = useAuth();
+  const { me, can } = useAuth();
   const id = Array.isArray(eventId) ? eventId[0] : eventId;
+  const canRegister = can('registration:create_self');
 
   const eventQuery = useQuery({
     queryKey: ['event', id],
     queryFn: () => eventsApi.detail(String(id)),
-    enabled: Boolean(id),
+    enabled: Boolean(id) && canRegister,
   });
   const fieldsQuery = useQuery({
     queryKey: ['registration-fields', id],
     queryFn: () => registrationsApi.formFields(String(id)),
-    enabled: Boolean(id),
+    enabled: Boolean(id) && canRegister,
     staleTime: 30_000,
   });
   const draftQuery = useQuery({
     queryKey: ['registration-draft', me?.id, id],
     queryFn: () => getRegistrationDraft(me?.id, String(id)),
-    enabled: Boolean(me?.id && id),
+    enabled: Boolean(me?.id && id) && canRegister,
     staleTime: Infinity,
   });
+
+  if (!canRegister) {
+    return (
+      <Screen>
+        <Card>
+          <AccessDeniedState
+            title="Registration is not available to you"
+            message="Your account cannot register for events. Student and participant accounts can register through the mobile app."
+            onBack={() => router.back()}
+          />
+        </Card>
+      </Screen>
+    );
+  }
 
   if (eventQuery.isLoading || fieldsQuery.isLoading || draftQuery.isLoading) {
     return (
       <Screen>
-        <LoadingState label="Preparing registration…" />
+        <SkeletonForm />
       </Screen>
     );
   }

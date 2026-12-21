@@ -6,7 +6,8 @@ import { attendanceApi } from '@/api/endpoints';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
-import { EmptyState, ErrorState, LoadingState } from '@/components/ui/States';
+import { EmptyState, ErrorState } from '@/components/ui/States';
+import { SkeletonList } from '@/components/ui/Skeleton';
 import { colors, fonts, spacing } from '@/theme';
 import { formatDateTime, titleCase } from '@/lib/format';
 
@@ -35,9 +36,7 @@ export default function AttendanceHistoryScreen() {
       </View>
 
       {attendanceQuery.isLoading ? (
-        <Card>
-          <LoadingState label="Loading attendance history…" />
-        </Card>
+        <SkeletonList rows={4} />
       ) : attendanceQuery.isError ? (
         <Card>
           <ErrorState

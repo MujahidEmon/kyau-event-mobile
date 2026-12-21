@@ -9,7 +9,9 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
-import { EmptyState, ErrorState, LoadingState } from '@/components/ui/States';
+import { AccessDeniedState, EmptyState, ErrorState } from '@/components/ui/States';
+import { SkeletonQrPanel, SkeletonTickets } from '@/components/ui/Skeleton';
+import { useAuth } from '@/auth/context';
 import { colors, fonts, radii, spacing } from '@/theme';
 import { formatDate, flagDate } from '@/lib/tickets';
 import { statusTone, titleCase } from '@/lib/format';
@@ -51,7 +53,7 @@ function TicketPanel({
       </View>
 
       {ticketQuery.isLoading ? (
-        <LoadingState label="Generating your ticket QR…" />
+        <SkeletonQrPanel />
       ) : ticketQuery.isError ? (
         <View style={styles.ticketError}>
           <Ionicons name="alert-circle-outline" size={22} color={colors.badInk} />
@@ -107,14 +109,34 @@ function TicketPanel({
 }
 
 export default function TicketsScreen() {
+  const { canAny } = useAuth();
+  const canViewTickets = canAny([
+    'registration:read_self',
+    'registration:create_self',
+    'payment:submit_self',
+  ]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const registrationsQuery = useQuery({
     queryKey: ['registrations', 'me'],
     queryFn: () => registrationsApi.mine({ limit: 50 }),
+    enabled: canViewTickets,
   });
 
   const registrations = registrationsQuery.data?.data ?? [];
   const selected = registrations.find((item) => item.id === selectedId) ?? null;
+
+  if (!canViewTickets) {
+    return (
+      <Screen>
+        <Card>
+          <AccessDeniedState
+            title="Tickets are not available to you"
+            message="Tickets are issued to participant accounts for their own registrations."
+          />
+        </Card>
+      </Screen>
+    );
+  }
 
   return (
     <Screen
@@ -138,9 +160,7 @@ export default function TicketsScreen() {
       ) : null}
 
       {registrationsQuery.isLoading ? (
-        <Card>
-          <LoadingState label="Loading your registrations…" />
-        </Card>
+        <SkeletonTickets />
       ) : registrationsQuery.isError ? (
         <Card>
           <ErrorState

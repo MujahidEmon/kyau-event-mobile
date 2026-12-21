@@ -1,8 +1,9 @@
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/auth/context';
-import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
 import { EmptyState } from '@/components/ui/States';
@@ -15,8 +16,7 @@ interface ManageSection {
   description: string;
   icon: keyof typeof Ionicons.glyphMap;
   anyPermissions: string[];
-  phase: string;
-  route?: string;
+  route: string;
 }
 
 const SECTIONS: ManageSection[] = [
@@ -32,7 +32,6 @@ const SECTIONS: ManageSection[] = [
       'event:read_any',
       'event:read_assigned',
     ],
-    phase: 'Phase 4B',
     route: '/manage/events',
   },
   {
@@ -41,7 +40,6 @@ const SECTIONS: ManageSection[] = [
     description: 'HOD stage-1 and Super Admin final event approvals.',
     icon: 'checkmark-done-outline',
     anyPermissions: ['event:approve', 'event:hod_approve'],
-    phase: 'Phase 4',
     route: '/manage/approvals',
   },
   {
@@ -49,8 +47,11 @@ const SECTIONS: ManageSection[] = [
     title: 'Registrations',
     description: 'Review participants, approve or reject, inspect answers.',
     icon: 'people-outline',
-    anyPermissions: ['registration:read_dept', 'registration:read_assigned', 'registration:approve'],
-    phase: 'Phase 4',
+    anyPermissions: [
+      'registration:read_dept',
+      'registration:read_assigned',
+      'registration:approve',
+    ],
     route: '/manage/registrations',
   },
   {
@@ -58,8 +59,12 @@ const SECTIONS: ManageSection[] = [
     title: 'Payments',
     description: 'Verify manual payments, preview proof and send tickets.',
     icon: 'card-outline',
-    anyPermissions: ['payment:read_assigned', 'payment:configure', 'payment:verify'],
-    phase: 'Phase 4',
+    anyPermissions: [
+      'payment:read_assigned',
+      'payment:configure',
+      'payment:verify',
+      'payment:reject',
+    ],
     route: '/manage/payments',
   },
   {
@@ -68,7 +73,6 @@ const SECTIONS: ManageSection[] = [
     description: 'Scan QR tickets, manual tokens and attendance roster.',
     icon: 'scan-outline',
     anyPermissions: ['attendance:checkin', 'attendance:manual_checkin'],
-    phase: 'Phase 4',
     route: '/manage/checkin',
   },
   {
@@ -77,7 +81,6 @@ const SECTIONS: ManageSection[] = [
     description: 'Event, department and institution summaries with CSV export.',
     icon: 'bar-chart-outline',
     anyPermissions: ['report:read_assigned', 'report:read_dept', 'report:read_any'],
-    phase: 'Phase 4',
     route: '/manage/reports',
   },
   {
@@ -85,8 +88,7 @@ const SECTIONS: ManageSection[] = [
     title: 'Certificates',
     description: 'Configure, issue, revoke and download participation certificates.',
     icon: 'ribbon-outline',
-    anyPermissions: ['certificate:issue', 'certificate:read_self', 'event:update'],
-    phase: 'Phase 4B',
+    anyPermissions: ['certificate:issue', 'certificate:revoke', 'event:update'],
     route: '/manage/certificates',
   },
   {
@@ -94,8 +96,11 @@ const SECTIONS: ManageSection[] = [
     title: 'Committees & tasks',
     description: 'Your committees, task lists and status updates.',
     icon: 'people-circle-outline',
-    anyPermissions: ['committee:read_assigned', 'committee:manage', 'committee:update_own_task'],
-    phase: 'Phase 4',
+    anyPermissions: [
+      'committee:read_assigned',
+      'committee:manage',
+      'committee:update_own_task',
+    ],
     route: '/committees',
   },
   {
@@ -103,8 +108,12 @@ const SECTIONS: ManageSection[] = [
     title: 'Venues & allocations',
     description: 'Request rooms, review allocations and browse venues.',
     icon: 'business-outline',
-    anyPermissions: ['venue:manage', 'venue:approve', 'venue:request', 'venue:read'],
-    phase: 'Phase 4B',
+    anyPermissions: [
+      'venue:manage',
+      'venue:approve',
+      'venue:request',
+      'venue:read_allocations',
+    ],
     route: '/manage/venues',
   },
   {
@@ -114,12 +123,18 @@ const SECTIONS: ManageSection[] = [
     icon: 'person-add-outline',
     anyPermissions: [
       'user:read_dept',
+      'user:read_any',
       'user:create',
+      'user:update',
+      'user:deactivate',
       'department:read',
+      'department:create',
+      'department:update',
+      'department:deactivate',
       'category:update',
       'category:create',
+      'category:deactivate',
     ],
-    phase: 'Phase 4B',
     route: '/manage/admin',
   },
 ];
@@ -127,58 +142,23 @@ const SECTIONS: ManageSection[] = [
 export default function ManageScreen() {
   const { canAny } = useAuth();
   const router = useRouter();
-  const { section } = useLocalSearchParams<{ section?: string }>();
   const { isTwoPane: isExpanded } = useFoldableLayout();
-
   const visibleSections = SECTIONS.filter((item) => canAny(item.anyPermissions));
-  const selected = visibleSections.find((item) => item.key === section) ?? null;
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const selected =
+    visibleSections.find((item) => item.key === selectedKey) ?? visibleSections[0] ?? null;
 
   const openSection = (item: ManageSection) => {
-    if (item.route) {
-      router.push(item.route as never);
-      return;
-    }
-    router.push(`/manage?section=${item.key}` as never);
+    router.push(item.route as never);
   };
-
-  const closeSection = () => {
-    router.replace('/manage' as never);
-  };
-
-  const DetailPanel = selected ? (
-    <Card style={styles.detailCard}>
-      <View style={styles.detailTop}>
-        <View style={styles.detailIcon}>
-          <Ionicons name={selected.icon} size={24} color={colors.brandStrong} />
-        </View>
-        <View style={styles.detailTitleWrap}>
-          <Text style={styles.detailTitle}>{selected.title}</Text>
-          <Text style={styles.detailSub}>{selected.description}</Text>
-        </View>
-      </View>
-      <Badge label={`Planned for ${selected.phase}`} tone="info" dot={false} />
-      <View style={styles.placeholderBox}>
-        <Ionicons name="construct-outline" size={20} color={colors.ink3} />
-        <Text style={styles.placeholderText}>
-          Navigation, permissions and data layer are wired. This screen will be implemented in{' '}
-          {selected.phase} of the mobile plan.
-        </Text>
-      </View>
-      {!isExpanded ? (
-        <Pressable onPress={closeSection} style={styles.backLink}>
-          <Ionicons name="chevron-back" size={16} color={colors.brandStrong} />
-          <Text style={styles.backLinkText}>All management areas</Text>
-        </Pressable>
-      ) : null}
-    </Card>
-  ) : null;
 
   return (
     <Screen>
       <View style={styles.pageHeader}>
         <Text style={styles.pageTitle}>Manage</Text>
         <Text style={styles.pageSub}>
-          {visibleSections.length} work area{visibleSections.length === 1 ? '' : 's'} available for your role
+          {visibleSections.length} work area{visibleSections.length === 1 ? '' : 's'} available for
+          your role
         </Text>
       </View>
 
@@ -198,7 +178,10 @@ export default function ManageScreen() {
               return (
                 <Pressable
                   key={item.key}
-                  onPress={() => openSection(item)}
+                  onPress={() => setSelectedKey(item.key)}
+                  accessibilityRole="button"
+                  accessibilityLabel={item.title}
+                  accessibilityState={{ selected: active }}
                   style={({ pressed }) => [
                     styles.sectionRow,
                     active && styles.sectionRowActive,
@@ -226,35 +209,46 @@ export default function ManageScreen() {
             })}
           </View>
           <View style={styles.paneDetail}>
-            {DetailPanel ?? (
-              <Card>
-                <EmptyState
-                  icon="apps-outline"
-                  title="Choose a management area"
-                  message="Select a section on the left to preview its workspace."
+            {selected ? (
+              <Card style={styles.detailCard}>
+                <View style={styles.detailIcon}>
+                  <Ionicons name={selected.icon} size={28} color={colors.brandStrong} />
+                </View>
+                <Text style={styles.detailTitle}>{selected.title}</Text>
+                <Text style={styles.detailSub}>{selected.description}</Text>
+                <Button
+                  label="Open workspace"
+                  icon="arrow-forward"
+                  fullWidth
+                  onPress={() => openSection(selected)}
                 />
               </Card>
-            )}
+            ) : null}
           </View>
         </View>
-      ) : selected ? (
-        DetailPanel
       ) : (
         <View style={styles.grid}>
           {visibleSections.map((item) => (
             <Pressable
               key={item.key}
               onPress={() => openSection(item)}
-              style={({ pressed }) => [styles.gridCard, pressed && { transform: [{ scale: 0.98 }] }]}
+              accessibilityRole="button"
+              accessibilityLabel={item.title}
+              style={({ pressed }) => [
+                styles.gridCard,
+                pressed && { transform: [{ scale: 0.98 }] },
+              ]}
             >
-              <View style={styles.sectionIcon}>
-                <Ionicons name={item.icon} size={21} color={colors.brandStrong} />
+              <View style={styles.gridTop}>
+                <View style={styles.sectionIcon}>
+                  <Ionicons name={item.icon} size={21} color={colors.brandStrong} />
+                </View>
+                <Ionicons name="chevron-forward" size={17} color={colors.ink4} />
               </View>
               <Text style={styles.gridTitle}>{item.title}</Text>
               <Text style={styles.gridDesc} numberOfLines={3}>
                 {item.description}
               </Text>
-              <Badge label={item.phase} tone="quiet" dot={false} style={styles.gridBadge} />
             </Pressable>
           ))}
         </View>
@@ -287,6 +281,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
     elevation: 3,
   },
+  gridTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   gridTitle: {
     fontFamily: fonts.bold,
     fontSize: 14,
@@ -294,7 +289,6 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   gridDesc: { fontSize: 11.5, lineHeight: 16.5, color: colors.ink3, flexGrow: 1 },
-  gridBadge: { marginTop: 2 },
 
   twoPane: { flexDirection: 'row', gap: spacing.lg, alignItems: 'flex-start' },
   paneList: { width: 300, gap: spacing.sm },
@@ -325,33 +319,20 @@ const styles = StyleSheet.create({
   sectionText: { flex: 1, minWidth: 0, gap: 2 },
   sectionTitle: { fontSize: 13, fontWeight: '700', color: colors.ink },
   sectionDesc: { fontSize: 11, lineHeight: 15.5, color: colors.ink3 },
-  detailCard: { gap: spacing.md },
-  detailTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  detailCard: { gap: spacing.md, alignItems: 'flex-start' },
   detailIcon: {
-    width: 50,
-    height: 50,
-    borderRadius: 16,
+    width: 58,
+    height: 58,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.brandWash,
   },
-  detailTitleWrap: { flex: 1, minWidth: 0, gap: 2 },
   detailTitle: {
     fontFamily: fonts.bold,
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: '800',
     color: colors.ink,
   },
-  detailSub: { fontSize: 12, lineHeight: 17, color: colors.ink3 },
-  placeholderBox: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderRadius: radii.md,
-    backgroundColor: colors.surface2,
-  },
-  placeholderText: { flex: 1, fontSize: 12, lineHeight: 18, color: colors.ink3 },
-  backLink: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingTop: 2 },
-  backLinkText: { fontSize: 12, fontWeight: '700', color: colors.brandStrong },
+  detailSub: { fontSize: 12.5, lineHeight: 18, color: colors.ink3 },
 });

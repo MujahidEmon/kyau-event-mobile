@@ -11,7 +11,8 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ReasonModal } from '@/components/ui/ReasonModal';
 import { Screen } from '@/components/ui/Screen';
-import { EmptyState, ErrorState, LoadingState } from '@/components/ui/States';
+import { AccessDeniedState, EmptyState, ErrorState } from '@/components/ui/States';
+import { SkeletonForm, SkeletonList } from '@/components/ui/Skeleton';
 import { TextField } from '@/components/ui/TextField';
 import { useToast } from '@/components/ui/Toast';
 import { StaffEventPicker } from '@/components/staff/StaffEventPicker';
@@ -24,6 +25,21 @@ export default function ManageCertificatesScreen() {
   const { eventId } = useLocalSearchParams<{ eventId?: string }>();
   const id = Array.isArray(eventId) ? eventId[0] : eventId;
   const router = useRouter();
+  const { canAny } = useAuth();
+
+  if (!canAny(['certificate:issue', 'certificate:revoke', 'event:update'])) {
+    return (
+      <Screen>
+        <Card>
+          <AccessDeniedState
+            title="Certificates are not available to you"
+            message="Managing event certificates requires certificate:issue, certificate:revoke or event:update for an event."
+            onBack={() => router.back()}
+          />
+        </Card>
+      </Screen>
+    );
+  }
 
   if (!id) {
     return (
@@ -31,12 +47,7 @@ export default function ManageCertificatesScreen() {
         title="Certificates"
         subtitle="Select an event to manage certificates"
         icon="ribbon-outline"
-        anyPermissions={[
-          'certificate:issue',
-          'event:update',
-          'event:read_dept',
-          'event:read_assigned',
-        ]}
+        anyPermissions={['certificate:issue', 'certificate:revoke', 'event:update']}
         onSelect={(event) =>
           router.push(`/manage/certificates?eventId=${event.id}` as never)
         }
@@ -302,9 +313,7 @@ function EventCertificates({ eventId }: { eventId: string }) {
       </View>
 
       {configQuery.isLoading ? (
-        <Card>
-          <LoadingState label="Loading certificate settings…" />
-        </Card>
+        <SkeletonForm withHeader={false} />
       ) : configQuery.isError ? (
         <Card>
           <ErrorState
@@ -345,7 +354,7 @@ function EventCertificates({ eventId }: { eventId: string }) {
               onPress={() => void bulkIssue()}
             />
             {eligibleQuery.isLoading ? (
-              <LoadingState label="Loading eligible participants…" />
+              <SkeletonList rows={3} />
             ) : eligible.length === 0 ? (
               <Text style={styles.hintText}>
                 No confirmed participants meet the eligibility rules yet.
@@ -391,7 +400,7 @@ function EventCertificates({ eventId }: { eventId: string }) {
             <Badge label={`${certificates.length} issued`} tone="quiet" dot={false} />
           </View>
           {certificatesQuery.isLoading ? (
-            <LoadingState label="Loading certificates…" />
+            <SkeletonList rows={3} />
           ) : certificates.length === 0 ? (
             <EmptyState
               icon="ribbon-outline"

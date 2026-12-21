@@ -9,7 +9,8 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
-import { ErrorState, LoadingState } from '@/components/ui/States';
+import { ErrorState } from '@/components/ui/States';
+import { SkeletonDetail } from '@/components/ui/Skeleton';
 import { colors, fonts, radii, spacing } from '@/theme';
 import { formatCurrency, formatDateTime, statusTone, titleCase } from '@/lib/format';
 import { useNow } from '@/hooks/use-now';
@@ -53,7 +54,7 @@ export default function EventDetailScreen() {
   if (eventQuery.isLoading) {
     return (
       <Screen>
-        <LoadingState label="Loading event…" />
+        <SkeletonDetail />
       </Screen>
     );
   }

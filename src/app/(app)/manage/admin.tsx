@@ -10,7 +10,8 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
-import { EmptyState, ErrorState, LoadingState } from '@/components/ui/States';
+import { EmptyState, ErrorState } from '@/components/ui/States';
+import { SkeletonList } from '@/components/ui/Skeleton';
 import { TextField } from '@/components/ui/TextField';
 import { useToast } from '@/components/ui/Toast';
 import { colors, fonts, radii, spacing } from '@/theme';
@@ -187,9 +188,7 @@ export default function AdminConfigScreen() {
                 returnKeyType="search"
               />
               {usersQuery.isLoading ? (
-                <Card>
-                  <LoadingState label="Loading users…" />
-                </Card>
+                <SkeletonList rows={4} />
               ) : usersQuery.isError ? (
                 <Card>
                   <ErrorState
@@ -269,9 +268,7 @@ export default function AdminConfigScreen() {
 
           {tab === 'departments' && canReadDepartments ? (
             departmentsQuery.isLoading ? (
-              <Card>
-                <LoadingState label="Loading departments…" />
-              </Card>
+              <SkeletonList rows={4} />
             ) : departmentsQuery.isError ? (
               <Card>
                 <ErrorState
@@ -324,9 +321,7 @@ export default function AdminConfigScreen() {
 
           {tab === 'categories' && canUpdateCategories ? (
             categoriesQuery.isLoading ? (
-              <Card>
-                <LoadingState label="Loading categories…" />
-              </Card>
+              <SkeletonList rows={4} />
             ) : categoriesQuery.isError ? (
               <Card>
                 <ErrorState

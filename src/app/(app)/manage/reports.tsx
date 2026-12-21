@@ -9,7 +9,8 @@ import { useAuth } from '@/auth/context';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
-import { EmptyState, LoadingState } from '@/components/ui/States';
+import { AccessDeniedState, EmptyState } from '@/components/ui/States';
+import { SkeletonDetail } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { StaffEventPicker } from '@/components/staff/StaffEventPicker';
 import { colors, fonts, spacing } from '@/theme';
@@ -20,6 +21,21 @@ export default function ManageReportsScreen() {
   const { eventId } = useLocalSearchParams<{ eventId?: string }>();
   const id = Array.isArray(eventId) ? eventId[0] : eventId;
   const router = useRouter();
+  const { canAny } = useAuth();
+
+  if (!canAny(['report:read_assigned', 'report:read_dept', 'report:read_any'])) {
+    return (
+      <Screen>
+        <Card>
+          <AccessDeniedState
+            title="Reports are not available to you"
+            message="Viewing event reports requires report access for an event or department."
+            onBack={() => router.back()}
+          />
+        </Card>
+      </Screen>
+    );
+  }
 
   if (!id) {
     return (
@@ -170,9 +186,7 @@ function EventReports({ eventId }: { eventId: string }) {
       </View>
 
       {loading ? (
-        <Card>
-          <LoadingState label="Loading event reports…" />
-        </Card>
+        <SkeletonDetail withHeader={false} />
       ) : !registration && !payment && !attendance && !committee ? (
         <Card>
           <EmptyState

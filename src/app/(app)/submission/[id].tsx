@@ -18,7 +18,8 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ReasonModal } from '@/components/ui/ReasonModal';
 import { Screen } from '@/components/ui/Screen';
-import { ErrorState, LoadingState } from '@/components/ui/States';
+import { ErrorState } from '@/components/ui/States';
+import { SkeletonDetail } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { colors, fonts, radii, spacing } from '@/theme';
 import {
@@ -93,7 +94,7 @@ export default function PaymentSubmissionReviewScreen() {
   if (submissionQuery.isLoading) {
     return (
       <Screen>
-        <LoadingState label="Loading payment submission…" />
+        <SkeletonDetail />
       </Screen>
     );
   }

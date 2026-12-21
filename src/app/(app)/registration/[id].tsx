@@ -10,7 +10,8 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
-import { ErrorState, LoadingState } from '@/components/ui/States';
+import { ErrorState } from '@/components/ui/States';
+import { SkeletonDetail } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import {
   PaymentForm,
@@ -240,7 +241,7 @@ export default function RegistrationDetailScreen() {
   if (registrationQuery.isLoading) {
     return (
       <Screen>
-        <LoadingState label="Loading registration…" />
+        <SkeletonDetail />
       </Screen>
     );
   }

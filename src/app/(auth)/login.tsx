@@ -52,7 +52,7 @@ export default function LoginScreen() {
           </View>
           <Text style={styles.unavailableTitle}>Cannot reach the server</Text>
           <Text style={styles.unavailableText}>
-            {bootError ?? 'Check your network and API URL, then try again.'}
+            {bootError ?? 'Check your connection and try again.'}
           </Text>
           <Button label="Retry connection" onPress={() => void reconnect()} icon="refresh" />
         </View>

@@ -10,7 +10,8 @@ import { useAuth } from '@/auth/context';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
-import { EmptyState, LoadingState } from '@/components/ui/States';
+import { AccessDeniedState, EmptyState } from '@/components/ui/States';
+import { SkeletonDetail } from '@/components/ui/Skeleton';
 import { TextField } from '@/components/ui/TextField';
 import { useToast } from '@/components/ui/Toast';
 import { StaffEventPicker } from '@/components/staff/StaffEventPicker';
@@ -30,6 +31,21 @@ export default function CheckinScreen() {
   const { eventId } = useLocalSearchParams<{ eventId?: string }>();
   const id = Array.isArray(eventId) ? eventId[0] : eventId;
   const router = useRouter();
+  const { canAny } = useAuth();
+
+  if (!canAny(['attendance:checkin', 'attendance:manual_checkin'])) {
+    return (
+      <Screen>
+        <Card>
+          <AccessDeniedState
+            title="Check-in is not available to you"
+            message="Scanning tickets requires attendance check-in permission for an assigned event."
+            onBack={() => router.back()}
+          />
+        </Card>
+      </Screen>
+    );
+  }
 
   if (!id) {
     return (
@@ -146,9 +162,7 @@ function EventScanner({ eventId }: { eventId: string }) {
       </View>
 
       {eventQuery.isLoading ? (
-        <Card>
-          <LoadingState label="Loading event…" />
-        </Card>
+        <SkeletonDetail withHeader={false} />
       ) : eventQuery.isError ? (
         <Card>
           <EmptyState

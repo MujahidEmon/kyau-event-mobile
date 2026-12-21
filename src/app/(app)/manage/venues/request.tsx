@@ -5,11 +5,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { eventsApi, venuesApi } from '@/api/endpoints';
 import { describeError } from '@/api/errors';
+import { useAuth } from '@/auth/context';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
-import { ErrorState, LoadingState } from '@/components/ui/States';
+import { AccessDeniedState, ErrorState } from '@/components/ui/States';
+import { SkeletonForm } from '@/components/ui/Skeleton';
 import { TextField } from '@/components/ui/TextField';
 import { useToast } from '@/components/ui/Toast';
 import { StaffEventPicker } from '@/components/staff/StaffEventPicker';
@@ -20,6 +22,21 @@ export default function VenueRequestScreen() {
   const { eventId } = useLocalSearchParams<{ eventId?: string }>();
   const id = Array.isArray(eventId) ? eventId[0] : eventId;
   const router = useRouter();
+  const { can } = useAuth();
+
+  if (!can('venue:request')) {
+    return (
+      <Screen>
+        <Card>
+          <AccessDeniedState
+            title="Venue requests are not available to you"
+            message="Requesting a room requires the venue:request permission for your department."
+            onBack={() => router.back()}
+          />
+        </Card>
+      </Screen>
+    );
+  }
 
   if (!id) {
     return (
@@ -88,7 +105,7 @@ function VenueRequestForm({ eventId }: { eventId: string }) {
   if (eventQuery.isLoading || venuesQuery.isLoading) {
     return (
       <Screen>
-        <LoadingState label="Loading venues…" />
+        <SkeletonForm />
       </Screen>
     );
   }

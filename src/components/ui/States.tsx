@@ -12,6 +12,31 @@ export function LoadingState({ label = 'Loading…' }: { label?: string }) {
   );
 }
 
+export function AccessDeniedState({
+  title = 'Not available to you',
+  message = 'Your account does not have access to this screen.',
+  onBack,
+  backLabel = 'Go back',
+}: {
+  title?: string;
+  message?: string;
+  onBack?: () => void;
+  backLabel?: string;
+}) {
+  return (
+    <View style={styles.center}>
+      <View style={[styles.iconWrap, { backgroundColor: colors.warnWash }]}>
+        <Ionicons name="shield-checkmark-outline" size={26} color={colors.warnInk} />
+      </View>
+      <Text style={styles.title}>{title}</Text>
+      <Text style={styles.sub}>{message}</Text>
+      {onBack ? (
+        <Button label={backLabel} onPress={onBack} variant="secondary" size="sm" icon="arrow-back" />
+      ) : null}
+    </View>
+  );
+}
+
 export function ErrorState({
   message,
   onRetry,

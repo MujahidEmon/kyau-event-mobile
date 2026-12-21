@@ -9,7 +9,8 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
-import { EmptyState, ErrorState, LoadingState } from '@/components/ui/States';
+import { AccessDeniedState, EmptyState, ErrorState } from '@/components/ui/States';
+import { SkeletonList } from '@/components/ui/Skeleton';
 import { TextField } from '@/components/ui/TextField';
 import { StaffEventPicker } from '@/components/staff/StaffEventPicker';
 import { colors, fonts, radii, spacing } from '@/theme';
@@ -34,6 +35,28 @@ export default function ManagePaymentsScreen() {
   const { eventId } = useLocalSearchParams<{ eventId?: string }>();
   const id = Array.isArray(eventId) ? eventId[0] : eventId;
   const router = useRouter();
+  const { canAny } = useAuth();
+
+  if (
+    !canAny([
+      'payment:read_assigned',
+      'payment:configure',
+      'payment:verify',
+      'payment:reject',
+    ])
+  ) {
+    return (
+      <Screen>
+        <Card>
+          <AccessDeniedState
+            title="Payments are not available to you"
+            message="Payment review and configuration require payment access for an event."
+            onBack={() => router.back()}
+          />
+        </Card>
+      </Screen>
+    );
+  }
 
   if (!id) {
     return (
@@ -203,9 +226,7 @@ function EventPayments({ eventId }: { eventId: string }) {
       </View>
 
       {submissionsQuery.isLoading ? (
-        <Card>
-          <LoadingState label="Loading payment submissions…" />
-        </Card>
+        <SkeletonList rows={4} />
       ) : submissionsQuery.isError ? (
         <Card>
           <ErrorState

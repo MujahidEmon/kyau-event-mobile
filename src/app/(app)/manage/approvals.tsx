@@ -11,7 +11,8 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ReasonModal } from '@/components/ui/ReasonModal';
 import { Screen } from '@/components/ui/Screen';
-import { EmptyState, ErrorState, LoadingState } from '@/components/ui/States';
+import { AccessDeniedState, EmptyState, ErrorState } from '@/components/ui/States';
+import { SkeletonList } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { colors, fonts, radii, spacing } from '@/theme';
 import { formatDateTime, statusTone, titleCase } from '@/lib/format';
@@ -127,16 +128,13 @@ export default function ApprovalsScreen() {
 
       {!canHod && !canFinal ? (
         <Card>
-          <EmptyState
-            icon="shield-outline"
+          <AccessDeniedState
             title="No approval access"
             message="Your account does not have HOD or final event approval permission."
           />
         </Card>
       ) : approvalsQuery.isLoading ? (
-        <Card>
-          <LoadingState label="Loading approval queue…" />
-        </Card>
+        <SkeletonList rows={4} />
       ) : approvalsQuery.isError ? (
         <Card>
           <ErrorState

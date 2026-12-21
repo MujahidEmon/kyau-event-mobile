@@ -9,7 +9,8 @@ import { useAuth } from '@/auth/context';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
-import { EmptyState, ErrorState, LoadingState } from '@/components/ui/States';
+import { EmptyState, ErrorState } from '@/components/ui/States';
+import { SkeletonDetail, SkeletonList } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { colors, fonts, radii, spacing } from '@/theme';
 import { formatDateTime, statusTone, titleCase } from '@/lib/format';
@@ -60,7 +61,7 @@ export default function CommitteeDetailScreen() {
   if (committeeQuery.isLoading) {
     return (
       <Screen>
-        <LoadingState label="Loading committee…" />
+        <SkeletonDetail />
       </Screen>
     );
   }
@@ -144,9 +145,7 @@ export default function CommitteeDetailScreen() {
       </View>
 
       {tasksQuery.isLoading ? (
-        <Card>
-          <LoadingState label="Loading tasks…" />
-        </Card>
+        <SkeletonList rows={3} />
       ) : tasksQuery.isError ? (
         <Card>
           <ErrorState

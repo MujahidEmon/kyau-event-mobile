@@ -11,7 +11,8 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ReasonModal } from '@/components/ui/ReasonModal';
 import { Screen } from '@/components/ui/Screen';
-import { EmptyState, ErrorState, LoadingState } from '@/components/ui/States';
+import { AccessDeniedState, EmptyState, ErrorState } from '@/components/ui/States';
+import { SkeletonList } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { colors, fonts, radii, spacing } from '@/theme';
 import { formatDateTime, statusTone, titleCase } from '@/lib/format';
@@ -29,6 +30,8 @@ export default function ManageVenuesScreen() {
   const canCancel = can('venue:cancel') || canApprove;
   const canReadVenues = can('venue:read');
   const canReadAllocations = canApprove || can('venue:read_allocations') || canRequest;
+  const canAccessVenues =
+    can('venue:manage') || canApprove || canRequest || can('venue:read_allocations');
 
   const [tab, setTab] = useState<VenueTab>(canReadAllocations || !canReadVenues ? 'allocations' : 'venues');
   const [processingId, setProcessingId] = useState<string | null>(null);
@@ -108,6 +111,20 @@ export default function ManageVenuesScreen() {
     ]);
   };
 
+  if (!canAccessVenues) {
+    return (
+      <Screen>
+        <Card>
+          <AccessDeniedState
+            title="Venues are not available to you"
+            message="Managing rooms and allocations requires venue management, approval or department request access."
+            onBack={() => router.back()}
+          />
+        </Card>
+      </Screen>
+    );
+  }
+
   return (
     <Screen
       refreshing={tab === 'allocations' ? allocationsQuery.isRefetching : venuesQuery.isRefetching}
@@ -155,9 +172,7 @@ export default function ManageVenuesScreen() {
 
       {tab === 'allocations' ? (
         allocationsQuery.isLoading ? (
-          <Card>
-            <LoadingState label="Loading allocations…" />
-          </Card>
+          <SkeletonList rows={4} />
         ) : allocationsQuery.isError ? (
           <Card>
             <ErrorState
@@ -266,9 +281,7 @@ export default function ManageVenuesScreen() {
           </View>
         )
       ) : venuesQuery.isLoading ? (
-        <Card>
-          <LoadingState label="Loading venue catalogue…" />
-        </Card>
+        <SkeletonList rows={4} />
       ) : venuesQuery.isError ? (
         <Card>
           <ErrorState

@@ -6,7 +6,8 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
-import { EmptyState, ErrorState, LoadingState } from '@/components/ui/States';
+import { EmptyState, ErrorState } from '@/components/ui/States';
+import { SkeletonList } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { colors, fonts, radii, spacing } from '@/theme';
 import { formatDateTime } from '@/lib/format';
@@ -76,9 +77,7 @@ export default function AlertsScreen() {
       </View>
 
       {notificationsQuery.isLoading ? (
-        <Card>
-          <LoadingState label="Loading notifications…" />
-        </Card>
+        <SkeletonList rows={5} />
       ) : notificationsQuery.isError ? (
         <Card>
           <ErrorState
