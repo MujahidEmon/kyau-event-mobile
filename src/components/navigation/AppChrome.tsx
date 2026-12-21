@@ -41,8 +41,7 @@ import { QuickMenu } from './QuickMenu';
 
 const LOGO = require('@/assets/images/logo.png');
 
-const NAV_ACTIVE = '#04BD91';
-const NAV_INACTIVE = '#66727E';
+const TAB_ACTIVE = '#0AA06B';
 
 function isTabActive(pathname: string, tab: PrimaryTab): boolean {
   if (tab.route === '/') return pathname === '/' || pathname === '/index';
@@ -53,14 +52,10 @@ function CenterLogoButton({
   open,
   onPress,
   compact = false,
-  lifted = false,
-  bottom,
 }: {
   open: boolean;
   onPress: () => void;
   compact?: boolean;
-  lifted?: boolean;
-  bottom?: number;
 }) {
   const openAnim = useSharedValue(open ? 1 : 0);
 
@@ -105,14 +100,7 @@ function CenterLogoButton({
   });
 
   return (
-    <Animated.View
-      style={[
-        styles.centerButton,
-        compact && styles.centerButtonRail,
-        lifted && styles.centerButtonLifted,
-        lifted && bottom != null ? { bottom } : null,
-      ]}
-    >
+    <Animated.View style={[styles.centerButton, compact && styles.centerButtonRail]}>
       <PressableScale
         pressedScale={0.9}
         onPress={onPress}
@@ -122,13 +110,13 @@ function CenterLogoButton({
         accessibilityState={{ expanded: open }}
       >
         <LinearGradient
-          colors={['#16C79C', '#06B98E', '#039F79']}
-          start={{ x: 0.05, y: 0 }}
-          end={{ x: 0.95, y: 1 }}
+          colors={['#17B978', '#0A9A64', '#087A50']}
+          start={{ x: 0.1, y: 0 }}
+          end={{ x: 0.9, y: 1 }}
           style={styles.centerGradient}
         >
           <Animated.View style={[styles.centerIconLayer, logoStyle]} pointerEvents="none">
-            <View style={styles.centerLogoWrap}>
+            <View style={[styles.centerLogoWrap, compact && styles.centerLogoWrapRail]}>
               <Image source={LOGO} style={styles.centerLogo} resizeMode="contain" />
             </View>
           </Animated.View>
@@ -166,7 +154,7 @@ function TabButton({
     const value = activeAnim.get();
     return {
       transform: [
-        { scale: interpolate(value, [0, 1], [1, 1.06], Extrapolation.CLAMP) },
+        { scale: interpolate(value, [0, 1], [0.96, 1.06], Extrapolation.CLAMP) },
         { translateY: interpolate(value, [0, 1], [0, -1], Extrapolation.CLAMP) },
       ],
     };
@@ -191,15 +179,15 @@ function TabButton({
       accessibilityState={{ selected: active }}
       style={styles.tab}
     >
-      <Animated.View style={[styles.tabIndicator, indicatorStyle]} />
       <Animated.View style={iconStyle}>
         <Ionicons
           name={active ? tab.activeIcon : tab.icon}
-          size={24}
-          color={active ? NAV_ACTIVE : NAV_INACTIVE}
+          size={22}
+          color={active ? TAB_ACTIVE : colors.ink3}
         />
       </Animated.View>
       <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{tab.label}</Text>
+      <Animated.View style={[styles.tabIndicator, indicatorStyle]} />
     </PressableScale>
   );
 }
@@ -257,8 +245,8 @@ export function AppChrome({ children }: { children?: ReactNode }) {
 
   const firstTwo = tabs.slice(0, 2);
   const lastTwo = tabs.slice(2);
-  const safeBottom = Math.max(insets.bottom, 0);
-  const bottomOffset = isExpanded ? safeBottom + 96 : safeBottom + TAB_BAR_HEIGHT;
+  const navBottom = Math.max(insets.bottom, 10);
+  const bottomOffset = isExpanded ? navBottom + 96 : navBottom + TAB_BAR_HEIGHT;
 
   return (
     <View style={styles.root}>
@@ -284,7 +272,7 @@ export function AppChrome({ children }: { children?: ReactNode }) {
                     <Ionicons
                       name={active ? tab.activeIcon : tab.icon}
                       size={22}
-                      color={active ? NAV_ACTIVE : NAV_INACTIVE}
+                      color={active ? TAB_ACTIVE : colors.ink3}
                     />
                   </PressableScale>
                 );
@@ -299,7 +287,7 @@ export function AppChrome({ children }: { children?: ReactNode }) {
                 accessibilityRole="button"
                 accessibilityLabel="Alerts"
               >
-                <Ionicons name="notifications-outline" size={21} color={NAV_INACTIVE} />
+                <Ionicons name="notifications-outline" size={21} color={colors.ink3} />
               </PressableScale>
             </View>
           </View>
@@ -312,8 +300,11 @@ export function AppChrome({ children }: { children?: ReactNode }) {
           <BlurTargetView ref={blurTargetRef} style={styles.compactContent}>
             {children ?? <Slot />}
           </BlurTargetView>
-          <View pointerEvents="box-none" style={styles.navWrap}>
-            <View style={[styles.tabbar, { paddingBottom: safeBottom }]}>
+          <View
+            pointerEvents="box-none"
+            style={[styles.navWrap, { bottom: navBottom }]}
+          >
+            <View style={styles.tabbar}>
               <View style={styles.tabRow}>
                 {firstTwo.map((tab) => (
                   <TabButton
@@ -334,12 +325,9 @@ export function AppChrome({ children }: { children?: ReactNode }) {
                 ))}
               </View>
             </View>
-            <CenterLogoButton
-              open={quickOpen}
-              onPress={toggleQuick}
-              lifted
-              bottom={safeBottom + TAB_BAR_HEIGHT - 31}
-            />
+            <View style={styles.centerButtonLifted}>
+              <CenterLogoButton open={quickOpen} onPress={toggleQuick} />
+            </View>
           </View>
         </>
       )}
@@ -366,7 +354,7 @@ const styles = StyleSheet.create({
     width: 78,
     paddingHorizontal: 10,
     paddingBottom: 18,
-    backgroundColor: 'rgba(255,255,255,0.94)',
+    backgroundColor: 'rgba(255,255,255,0.9)',
     alignItems: 'center',
     gap: 16,
     zIndex: 40,
@@ -392,96 +380,96 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  railItemActive: { backgroundColor: 'rgba(4, 189, 145, 0.12)' },
+  railItemActive: { backgroundColor: colors.brandWash },
   railBottom: { marginTop: 'auto', alignItems: 'center', gap: 12 },
 
   navWrap: {
     position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingTop: 28,
+    left: 12,
+    right: 12,
+    paddingTop: 36,
     zIndex: 40,
     elevation: 12,
   },
   tabbar: {
-    backgroundColor: '#FBFEFC',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(8, 40, 24, 0.06)',
-    shadowColor: '#071A10',
-    shadowOpacity: 0.1,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: -6 },
+    height: TAB_BAR_HEIGHT,
+    borderRadius: 24,
+    backgroundColor: 'rgba(255,255,255,0.96)',
+    shadowColor: colors.ink,
+    shadowOpacity: 0.16,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 14 },
     elevation: 12,
   },
   tabRow: {
-    height: TAB_BAR_HEIGHT,
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-around',
+    paddingHorizontal: 6,
   },
-  centerSlot: { flex: 1 },
+  centerSlot: { width: 68 },
   tab: {
     flex: 1,
-    height: TAB_BAR_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
-    paddingTop: 3,
+    paddingVertical: 6,
     position: 'relative',
   },
   tabLabel: {
     fontFamily: fonts.medium,
-    fontSize: 10.5,
-    fontWeight: '500',
-    lineHeight: 13,
-    color: NAV_INACTIVE,
+    fontSize: 9.5,
+    fontWeight: '600',
+    color: colors.ink3,
   },
-  tabLabelActive: {
-    color: NAV_ACTIVE,
-    fontWeight: '700',
-  },
+  tabLabelActive: { color: TAB_ACTIVE, fontWeight: '800' },
   tabIndicator: {
     position: 'absolute',
-    top: 0,
-    width: '68%',
-    maxWidth: 56,
+    bottom: 0,
+    width: 16,
     height: 3,
     borderRadius: 2,
-    backgroundColor: NAV_ACTIVE,
+    backgroundColor: TAB_ACTIVE,
   },
 
-  centerButton: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#04B98D',
-    shadowOpacity: 0.42,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 16,
-  },
   centerButtonLifted: {
     position: 'absolute',
     left: '50%',
-    marginLeft: -28,
+    bottom: 40,
+    marginLeft: -30,
+    zIndex: 50,
+    elevation: 20,
+  },
+  centerButton: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#0A9A64',
+    shadowOpacity: 0.45,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 10,
   },
   centerButtonRail: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
   },
   centerPress: {
     width: '100%',
     height: '100%',
-    borderRadius: 28,
+    borderRadius: 30,
     borderWidth: 4,
     borderColor: '#FFFFFF',
     overflow: 'hidden',
-    backgroundColor: '#05B78C',
+    alignItems: 'stretch',
+    justifyContent: 'center',
+    backgroundColor: '#0A9A64',
   },
   centerPressRail: {
-    borderRadius: 25,
+    borderRadius: 27,
     borderWidth: 3,
   },
   centerGradient: {
@@ -499,13 +487,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   centerLogoWrap: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
+    padding: 4,
+  },
+  centerLogoWrapRail: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     padding: 3,
   },
-  centerLogo: { width: 24, height: 24 },
+  centerLogo: { width: 32, height: 32 },
 });
