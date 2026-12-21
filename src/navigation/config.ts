@@ -63,10 +63,10 @@ export interface QuickAction {
   color: string;
   route: string;
   anyPermissions?: string[];
+  allPermissions?: string[];
 }
 
-// Center flyout: only shortcuts that are NOT primary tabs in the main nav.
-// Home, Events, Dashboard, Manage and Profile live in the bottom nav.
+// Center flyout: a rich, permission-aware quick-action hub.
 export const QUICK_ACTIONS: QuickAction[] = [
   {
     key: 'tickets',
@@ -75,6 +75,76 @@ export const QUICK_ACTIONS: QuickAction[] = [
     color: colors.brand,
     route: '/tickets',
     anyPermissions: ['registration:create_self', 'payment:submit_self', 'registration:read_self'],
+  },
+  {
+    key: 'dashboard',
+    label: 'Dashboard',
+    icon: 'grid-outline',
+    color: colors.infoInk,
+    route: '/dashboard',
+    anyPermissions: ['registration:read_self', 'registration:create_self', 'payment:submit_self'],
+  },
+  {
+    key: 'browse-events',
+    label: 'Browse events',
+    icon: 'calendar-outline',
+    color: colors.brand,
+    route: '/events',
+    anyPermissions: ['registration:read_self', 'registration:create_self'],
+  },
+  {
+    key: 'alerts',
+    label: 'Alerts',
+    icon: 'notifications-outline',
+    color: colors.accent,
+    route: '/alerts',
+    anyPermissions: ['registration:read_self', 'registration:create_self'],
+  },
+  {
+    key: 'attendance',
+    label: 'Attendance',
+    icon: 'checkmark-done-outline',
+    color: colors.brand,
+    route: '/attendance',
+    anyPermissions: ['registration:read_self', 'registration:create_self'],
+  },
+  {
+    key: 'my-certificates',
+    label: 'My certificates',
+    icon: 'ribbon-outline',
+    color: colors.accent,
+    route: '/certificates',
+    anyPermissions: ['certificate:read_self'],
+  },
+  {
+    key: 'campus-venues',
+    label: 'Campus venues',
+    icon: 'business-outline',
+    color: colors.infoInk,
+    route: '/venues',
+    allPermissions: ['venue:read', 'registration:read_self'],
+  },
+  {
+    key: 'manage-events',
+    label: 'Manage events',
+    icon: 'calendar-outline',
+    color: colors.brand,
+    route: '/manage/events',
+    anyPermissions: [
+      'event:create',
+      'event:update',
+      'event:read_dept',
+      'event:read_any',
+      'event:read_assigned',
+    ],
+  },
+  {
+    key: 'create-event',
+    label: 'Create event',
+    icon: 'add-circle-outline',
+    color: colors.brand,
+    route: '/manage/events/new',
+    anyPermissions: ['event:create'],
   },
   {
     key: 'approvals',
@@ -146,6 +216,14 @@ export const QUICK_ACTIONS: QuickAction[] = [
     ],
   },
   {
+    key: 'request-venue',
+    label: 'Request venue',
+    icon: 'location-outline',
+    color: colors.accent,
+    route: '/manage/venues/request',
+    anyPermissions: ['venue:request'],
+  },
+  {
     key: 'people',
     label: 'Admin',
     icon: 'person-add-outline',
@@ -168,10 +246,20 @@ export const QUICK_ACTIONS: QuickAction[] = [
   },
 ];
 
-export function visibleQuickActions(canAny: (permissions: string[]) => boolean): QuickAction[] {
-  return QUICK_ACTIONS.filter(
-    (action) => !action.anyPermissions?.length || canAny(action.anyPermissions),
-  );
+export function visibleQuickActions(
+  canAny: (permissions: string[]) => boolean,
+  canAll?: (permissions: string[]) => boolean,
+): QuickAction[] {
+  return QUICK_ACTIONS.filter((action) => {
+    if (action.anyPermissions?.length && !canAny(action.anyPermissions)) return false;
+    if (action.allPermissions?.length) {
+      const matches = canAll
+        ? canAll(action.allPermissions)
+        : action.allPermissions.every((permission) => canAny([permission]));
+      if (!matches) return false;
+    }
+    return true;
+  });
 }
 
 export function chunkPages<T>(items: T[], size = 5): T[][] {

@@ -70,8 +70,8 @@ export function QuickMenu({
   blurTargetRef,
   bottomOffset,
 }: QuickMenuProps) {
-  const { canAny } = useAuth();
-  const actions = useMemo(() => visibleQuickActions(canAny), [canAny]);
+  const { canAny, canAll } = useAuth();
+  const actions = useMemo(() => visibleQuickActions(canAny, canAll), [canAny, canAll]);
   const count = actions.length;
   const { width: windowWidth } = useWindowDimensions();
   const [offsetIndex, setOffsetIndex] = useState(0);
