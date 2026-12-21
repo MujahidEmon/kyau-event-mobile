@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -7,6 +7,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { AuthProvider, useAuth } from '@/auth/context';
+import { AnimatedSplash } from '@/components/ui/AnimatedSplash';
 import { ConfirmProvider } from '@/components/ui/ConfirmDialog';
 import { ToastProvider } from '@/components/ui/Toast';
 import { useNotificationDeepLinks } from '@/notifications/push';
@@ -16,15 +17,8 @@ import { colors } from '@/theme';
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function RootNavigator() {
-  const { status } = useAuth();
   useAppStateFocusSync();
   useNotificationDeepLinks();
-
-  useEffect(() => {
-    if (status !== 'loading') {
-      SplashScreen.hideAsync().catch(() => {});
-    }
-  }, [status]);
 
   return (
     <Stack
@@ -34,6 +28,21 @@ function RootNavigator() {
         animation: 'slide_from_right',
       }}
     />
+  );
+}
+
+function AppShell() {
+  const { status } = useAuth();
+  const [splashVisible, setSplashVisible] = useState(true);
+  const finishSplash = useCallback(() => setSplashVisible(false), []);
+
+  return (
+    <>
+      <RootNavigator />
+      {splashVisible ? (
+        <AnimatedSplash ready={status !== 'loading'} onFinish={finishSplash} />
+      ) : null}
+    </>
   );
 }
 
@@ -47,7 +56,7 @@ export default function RootLayout() {
           <AuthProvider>
             <ToastProvider>
               <ConfirmProvider>
-                <RootNavigator />
+                <AppShell />
                 <StatusBar style="dark" />
               </ConfirmProvider>
             </ToastProvider>
