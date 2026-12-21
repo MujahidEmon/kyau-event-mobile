@@ -42,12 +42,14 @@ Implemented:
 - Screens: role-aware Home dashboard + event discovery, Event detail, My Tickets (rotating QR fetched on demand), Alerts (mark read/all read), Profile, Manage hub (permission-filtered work areas).
 - Registration flow: multi-step details → dynamic form fields (text, textarea, number, date, select, multiselect, checkbox, file upload) → manual payment (method, instructions, payment info/TXID, proof upload) → review/consent; idempotency keys; saved local drafts with a Home resume/discard banner.
 - Registration detail: status/payment badges, payment resubmission form, payment history, ticket CTA when confirmed, answers summary, cancel registration.
+- Certificates: certificate status card and authenticated PDF download + system share/preview sheet.
+- Feedback: per-event feedback form with rating, text, single-choice and multi-choice questions; one submission per registration.
+- Attendance history screen listing checked-in events (QR/manual).
 - Push notifications: backend token registration/unregistration, Expo token refresh listener, notification deep links (event/registration/alerts), Android channel setup.
 - Brand assets/icons/splash and EAS build profiles (`eas.json`).
 
 Planned next (see the mobile development plan):
 - Phase 2: verify push delivery end-to-end on a development build.
-- Phase 3 remaining: certificates, feedback, attendance history.
 - Phase 4: staff/admin modules (registrations, payment verification, approvals, scanner/check-in, reports, venues, committees, admin config).
 - Phase 5: foldable hinge/flex-mode extensions and motion polish.
 

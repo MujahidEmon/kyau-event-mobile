@@ -179,3 +179,48 @@ export interface MediaAsset {
   width?: number | null;
   height?: number | null;
 }
+
+export interface CertificateInfo {
+  id: string;
+  registrationId: string;
+  eventId: string;
+  certificateNumber: string;
+  verificationCode: string;
+  status: string;
+  recipientName: string;
+  eventTitle: string;
+  issuedAt: string;
+  revokedAt?: string | null;
+  revokedReason?: string | null;
+  reissuedFromId?: string | null;
+}
+
+export type FeedbackQuestionType = 'RATING' | 'TEXT' | 'SINGLE_CHOICE' | 'MULTI_CHOICE';
+
+export interface FeedbackQuestion {
+  id: string;
+  label: string;
+  questionType: FeedbackQuestionType;
+  options?: string[] | null;
+  isRequired: boolean;
+  orderIndex?: number;
+}
+
+export interface FeedbackForm {
+  id?: string;
+  eventId: string;
+  isEnabled: boolean;
+  questions: FeedbackQuestion[];
+}
+
+export interface AttendanceRecordSummary {
+  id: string;
+  method: string;
+  checkedInAt: string;
+  event?: {
+    id: string;
+    title: string;
+    startAt: string;
+    venue?: string | null;
+  } | null;
+}

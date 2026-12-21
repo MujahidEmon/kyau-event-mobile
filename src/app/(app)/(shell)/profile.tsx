@@ -1,4 +1,5 @@
 import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/auth/context';
@@ -16,6 +17,7 @@ const LOGO = require('@/assets/images/logo.png');
 
 export default function ProfileScreen() {
   const { me, signOut, refreshMe } = useAuth();
+  const router = useRouter();
   const toast = useToast();
   const pushRegistered = Boolean(getCurrentPushToken());
 
@@ -114,6 +116,17 @@ export default function ProfileScreen() {
       </Card>
 
       <Card style={styles.menuCard} padded={false}>
+        <Pressable style={styles.actionRow} onPress={() => router.push('/attendance')}>
+          <View style={styles.menuIcon}>
+            <Ionicons name="checkmark-done-outline" size={18} color={colors.brandStrong} />
+          </View>
+          <View style={styles.menuBody}>
+            <Text style={styles.menuTitle}>Attendance history</Text>
+            <Text style={styles.menuSub}>Events you checked in to.</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.ink4} />
+        </Pressable>
+        <View style={styles.divider} />
         <Pressable style={styles.actionRow} onPress={() => void refresh()}>
           <View style={styles.menuIcon}>
             <Ionicons name="refresh-outline" size={18} color={colors.brandStrong} />

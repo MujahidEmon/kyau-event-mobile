@@ -1,7 +1,10 @@
 import { api, unwrap, unwrapList } from './client';
 import type {
+  AttendanceRecordSummary,
+  CertificateInfo,
   DashboardData,
   EventSummary,
+  FeedbackForm,
   LoginResult,
   Me,
   NotificationItem,
@@ -250,5 +253,49 @@ export const notificationsApi = {
   },
   async unregisterPushToken(token: string): Promise<void> {
     await api.delete('/notifications/push-tokens', { data: { token } });
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Certificates + feedback + attendance
+// ---------------------------------------------------------------------------
+
+export const certificatesApi = {
+  async getForRegistration(registrationId: string): Promise<CertificateInfo> {
+    const response = await api.get(`/registrations/${registrationId}/certificate`);
+    return unwrap(response);
+  },
+  async downloadPdf(certificateId: string): Promise<ArrayBuffer> {
+    const response = await api.get(`/certificates/${certificateId}/download`, {
+      responseType: 'arraybuffer',
+      timeout: 60000,
+    });
+    return response.data as ArrayBuffer;
+  },
+};
+
+export const feedbackApi = {
+  async getForm(eventId: string): Promise<FeedbackForm> {
+    const response = await api.get(`/events/${eventId}/feedback-form`);
+    return unwrap(response);
+  },
+  async submit(
+    eventId: string,
+    answers: {
+      questionId: string;
+      rating?: number;
+      value?: string | null;
+      valueJson?: unknown;
+    }[],
+  ): Promise<unknown> {
+    const response = await api.post(`/events/${eventId}/feedback`, { answers });
+    return unwrap(response);
+  },
+};
+
+export const attendanceApi = {
+  async mine(params?: Query): Promise<{ data: AttendanceRecordSummary[]; meta: any }> {
+    const response = await api.get('/attendance/me', { params: cleanParams(params) });
+    return unwrapList<AttendanceRecordSummary>(response);
   },
 };

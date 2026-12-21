@@ -3,7 +3,7 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-import { paymentsApi, registrationsApi } from '@/api/endpoints';
+import { certificatesApi, feedbackApi, paymentsApi, registrationsApi } from '@/api/endpoints';
 import { describeError } from '@/api/errors';
 import { useAuth } from '@/auth/context';
 import { Badge } from '@/components/ui/Badge';
@@ -21,6 +21,7 @@ import { colors, fonts, radii, spacing } from '@/theme';
 import { formatCurrency, formatDateTime, statusTone, titleCase } from '@/lib/format';
 import { newIdempotencyKey } from '@/lib/idempotency';
 import { useNow } from '@/hooks/use-now';
+import { saveAndSharePdf } from '@/lib/download';
 import type { PaymentConfigSummary, PaymentSubmission, RegistrationSummary } from '@/types/api';
 
 const TERMINAL_STATUSES = ['CANCELLED', 'REJECTED', 'WITHDRAWN'];
@@ -180,8 +181,9 @@ export default function RegistrationDetailScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const toast = useToast();
-  const { me } = useAuth();
+  const { me, can } = useAuth();
   const now = useNow();
+  const [downloadingCert, setDownloadingCert] = useState(false);
 
   const registrationQuery = useQuery({
     queryKey: ['registration', registrationId],
@@ -206,6 +208,33 @@ export default function RegistrationDetailScreen() {
     queryKey: ['payments', 'registration', registrationId],
     queryFn: () => paymentsApi.listForRegistration(String(registrationId)),
     enabled: Boolean(registration && isOwner),
+  });
+
+  const canReadCertificate = can('certificate:read_self');
+  const canSubmitFeedback = can('feedback:submit_self');
+
+  const certificateQuery = useQuery({
+    queryKey: ['certificate', registrationId],
+    queryFn: () => certificatesApi.getForRegistration(String(registrationId)),
+    enabled: Boolean(
+      registrationId &&
+        isOwner &&
+        registration?.status === 'CONFIRMED' &&
+        canReadCertificate,
+    ),
+    retry: false,
+  });
+
+  const feedbackFormQuery = useQuery({
+    queryKey: ['feedback-form', registration?.eventId],
+    queryFn: () => feedbackApi.getForm(String(registration?.eventId)),
+    enabled: Boolean(
+      registration?.eventId &&
+        isOwner &&
+        registration?.status === 'CONFIRMED' &&
+        canSubmitFeedback,
+    ),
+    retry: false,
   });
 
   if (registrationQuery.isLoading) {
@@ -246,6 +275,11 @@ export default function RegistrationDetailScreen() {
     !TERMINAL_STATUSES.includes(registration.status) &&
     registration.status !== 'COMPLETED' &&
     (!event?.startAt || new Date(event.startAt).getTime() > now);
+  const certificate = certificateQuery.data ?? null;
+  const feedbackForm = feedbackFormQuery.data;
+  const feedbackOpen = Boolean(
+    feedbackForm?.isEnabled && (feedbackForm.questions?.length ?? 0) > 0,
+  );
 
   const refresh = () => {
     void registrationQuery.refetch();
@@ -259,6 +293,23 @@ export default function RegistrationDetailScreen() {
     void queryClient.invalidateQueries({ queryKey: ['registrations'] });
     void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     void queryClient.invalidateQueries({ queryKey: ['notifications'] });
+  };
+
+  const downloadCertificate = async () => {
+    if (!certificate || downloadingCert) return;
+    setDownloadingCert(true);
+    try {
+      const bytes = await certificatesApi.downloadPdf(certificate.id);
+      await saveAndSharePdf(
+        bytes,
+        `certificate-${certificate.certificateNumber}.pdf`,
+        'Share or save your certificate',
+      );
+    } catch (error) {
+      toast.error(describeError(error, 'Could not download the certificate.'));
+    } finally {
+      setDownloadingCert(false);
+    }
   };
 
   const confirmCancel = () => {
@@ -393,6 +444,64 @@ export default function RegistrationDetailScreen() {
         </Card>
       ) : null}
 
+      {isOwner && registration.status === 'CONFIRMED' && canReadCertificate ? (
+        certificate ? (
+          <Card style={styles.card}>
+            <Text style={styles.cardHeading}>Certificate</Text>
+            <KeyValueRow label="Certificate number">
+              <Text style={styles.kvValue}>{certificate.certificateNumber}</Text>
+            </KeyValueRow>
+            <KeyValueRow label="Status">
+              <Badge
+                label={titleCase(certificate.status)}
+                tone={statusTone(certificate.status)}
+              />
+            </KeyValueRow>
+            <KeyValueRow label="Issued" last>
+              <Text style={styles.kvValue}>{formatDateTime(certificate.issuedAt)}</Text>
+            </KeyValueRow>
+            <Button
+              label={downloadingCert ? 'Preparing PDF…' : 'Download / share PDF'}
+              icon="download-outline"
+              loading={downloadingCert}
+              disabled={downloadingCert || certificate.status !== 'ACTIVE'}
+              fullWidth
+              onPress={() => void downloadCertificate()}
+            />
+          </Card>
+        ) : certificateQuery.isError ? (
+          <Card tone="surface2" style={styles.certPendingCard}>
+            <Ionicons name="ribbon-outline" size={20} color={colors.ink3} />
+            <View style={styles.certPendingText}>
+              <Text style={styles.certPendingTitle}>Certificate not issued yet</Text>
+              <Text style={styles.certPendingSub}>
+                Your certificate will appear here once the organizer issues it.
+              </Text>
+            </View>
+          </Card>
+        ) : null
+      ) : null}
+
+      {isOwner && registration.status === 'CONFIRMED' && feedbackOpen ? (
+        <Card style={styles.card}>
+          <Text style={styles.cardHeading}>Feedback</Text>
+          <Text style={styles.feedbackTitle}>Share your feedback</Text>
+          <Text style={styles.cardSub}>
+            Tell the organizer about your experience at this event.
+          </Text>
+          <Button
+            label="Give feedback"
+            icon="chatbubble-ellipses-outline"
+            fullWidth
+            onPress={() =>
+              router.push(
+                `/feedback/${registration.id}?eventId=${registration.eventId}&title=${encodeURIComponent(event?.title ?? '')}` as never,
+              )
+            }
+          />
+        </Card>
+      ) : null}
+
       {registration.answers && registration.answers.length > 0 ? (
         <Card style={styles.card}>
           <Text style={styles.cardHeading}>Your answers</Text>
@@ -516,4 +625,9 @@ const styles = StyleSheet.create({
   ticketText: { flex: 1, minWidth: 0, gap: 2 },
   ticketTitle: { fontFamily: fonts.bold, fontSize: 14.5, fontWeight: '700', color: colors.ink },
   ticketSub: { fontSize: 11.5, lineHeight: 16.5, color: colors.ink3 },
+  certPendingCard: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
+  certPendingText: { flex: 1, minWidth: 0, gap: 2 },
+  certPendingTitle: { fontSize: 12.5, fontWeight: '700', color: colors.ink2 },
+  certPendingSub: { fontSize: 11.5, lineHeight: 16.5, color: colors.ink3 },
+  feedbackTitle: { fontFamily: fonts.bold, fontSize: 15, fontWeight: '700', color: colors.ink },
 });
