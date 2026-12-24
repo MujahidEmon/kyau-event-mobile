@@ -184,7 +184,6 @@ export default function ManageVenuesScreen() {
         <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle}>Venues</Text>
-          <Text style={styles.topSub}>Room catalogue and allocation requests</Text>
         </View>
         {tab === 'allocations' && canRequest ? (
           <Button
@@ -392,29 +391,39 @@ export default function ManageVenuesScreen() {
               {venue.description ? (
                 <Text style={styles.purpose}>{venue.description}</Text>
               ) : null}
-              {canManageVenues ? (
-                <View style={styles.manageActions}>
-                  <Button
-                    label="Edit"
-                    variant="secondary"
-                    size="sm"
-                    icon="create-outline"
-                    onPress={() => openEditVenue(venue)}
-                    disabled={processingId === venue.id}
-                    style={styles.manageButton}
-                  />
-                  <Button
-                    label="Delete"
-                    variant="danger"
-                    size="sm"
-                    icon="trash-outline"
-                    onPress={() => void deleteVenue(venue)}
-                    loading={processingId === venue.id}
-                    disabled={Boolean(processingId)}
-                    style={styles.manageButton}
-                  />
-                </View>
-              ) : null}
+              <View style={styles.manageActions}>
+                <Button
+                  label="Schedule"
+                  variant="secondary"
+                  size="sm"
+                  icon="calendar-outline"
+                  onPress={() => router.push(`/manage/venues/${venue.id}` as never)}
+                  style={styles.manageButton}
+                />
+                {canManageVenues ? (
+                  <>
+                    <Button
+                      label="Edit"
+                      variant="secondary"
+                      size="sm"
+                      icon="create-outline"
+                      onPress={() => openEditVenue(venue)}
+                      disabled={processingId === venue.id}
+                      style={styles.manageButton}
+                    />
+                    <Button
+                      label="Delete"
+                      variant="danger"
+                      size="sm"
+                      icon="trash-outline"
+                      onPress={() => void deleteVenue(venue)}
+                      loading={processingId === venue.id}
+                      disabled={Boolean(processingId)}
+                      style={styles.manageButton}
+                    />
+                  </>
+                ) : null}
+              </View>
             </Card>
           ))}
         </View>

@@ -8,7 +8,7 @@ type IconName = keyof typeof Ionicons.glyphMap;
 export const TAB_BAR_HEIGHT = 66;
 
 export interface PrimaryTab {
-  key: 'home' | 'events' | 'dashboard' | 'manage' | 'approvals' | 'my-events' | 'profile';
+  key: 'home' | 'events' | 'dashboard' | 'manage' | 'my-events' | 'profile';
   label: string;
   icon: IconName;
   activeIcon: IconName;
@@ -17,7 +17,6 @@ export interface PrimaryTab {
     | '/events'
     | '/dashboard'
     | '/manage'
-    | '/manage/approvals'
     | '/manage/events'
     | '/profile';
 }
@@ -52,13 +51,6 @@ export function getPrimaryTabs(me: Me | null): PrimaryTab[] {
     activeIcon: 'briefcase',
     route: '/manage',
   };
-  const approvals: PrimaryTab = {
-    key: 'approvals',
-    label: 'Approvals',
-    icon: 'checkmark-done-outline',
-    activeIcon: 'checkmark-done',
-    route: '/manage/approvals',
-  };
   const myEvents: PrimaryTab = {
     key: 'my-events',
     label: 'My Events',
@@ -77,9 +69,9 @@ export function getPrimaryTabs(me: Me | null): PrimaryTab[] {
   if (!staff) return [home, events, dashboard, profile];
   const roleNames = me?.roles?.map((role) => role.name) ?? [];
   const superAdmin = isSuperAdminUser(me) || roleNames.includes('SUPER_ADMIN');
-  if (superAdmin) return [home, manage, approvals, profile];
+  if (superAdmin) return [home, manage, myEvents, profile];
   if (roleNames.includes('ADMIN')) return [home, manage, myEvents, profile];
-  if (isHodAccount(me)) return [home, manage, approvals, profile];
+  if (isHodAccount(me)) return [home, manage, myEvents, profile];
   if (isFacultyAccount(me)) return [home, manage, myEvents, profile];
   return [home, manage, events, profile];
 }
@@ -158,7 +150,12 @@ export const QUICK_ACTIONS: QuickAction[] = [
     icon: 'id-card-outline',
     color: colors.infoInk,
     route: '/my-roles',
-    anyPermissions: ['volunteer:manage', 'event:assign_staff'],
+    anyPermissions: [
+      'event:read_assigned',
+      'volunteer:manage',
+      'event:assign_staff',
+      'committee:update_own_task',
+    ],
   },
   {
     key: 'manage-events',
@@ -181,14 +178,6 @@ export const QUICK_ACTIONS: QuickAction[] = [
     color: colors.brand,
     route: '/manage/events/new',
     anyPermissions: ['event:create'],
-  },
-  {
-    key: 'approvals',
-    label: 'Approvals',
-    icon: 'checkmark-done-outline',
-    color: colors.accent,
-    route: '/manage/approvals',
-    anyPermissions: ['event:approve', 'event:hod_approve'],
   },
   {
     key: 'registrations',

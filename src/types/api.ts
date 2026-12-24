@@ -38,6 +38,7 @@ export interface UserProfile {
   studentId?: string | null;
   employeeId?: string | null;
   phone?: string | null;
+  avatarMediaId?: string | null;
   status?: string;
   department?: DepartmentRef | null;
   roles: RoleRef[];
@@ -72,6 +73,7 @@ export interface PaymentMethodAccount {
 }
 
 export interface PaymentConfigSummary {
+  id?: string;
   isPaid: boolean;
   feeAmount: string | number;
   currency: string;
@@ -101,7 +103,6 @@ export interface EventSummary {
   capacity?: number | null;
   registeredCount?: number;
   requiresApproval?: boolean;
-  allowWaitlist?: boolean;
   facultyRegistrationEnabled?: boolean;
   studentsMustRegister?: boolean;
   attendanceMandatory?: boolean;
@@ -113,6 +114,7 @@ export interface EventSummary {
   createdAt?: string;
   updatedAt?: string;
   paymentConfig?: PaymentConfigSummary | null;
+  certificateConfig?: { enabled?: boolean; title?: string | null } | null;
   category?: { id: string; name: string; slug: string } | null;
   department?: DepartmentRef | null;
   venueRef?: { id: string; name: string; location?: string | null; capacity?: number | null } | null;

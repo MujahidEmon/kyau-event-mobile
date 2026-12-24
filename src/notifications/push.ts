@@ -8,6 +8,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { notificationsApi } from '@/api/endpoints';
 import { EAS_PROJECT_ID } from '@/config/env';
+import { notificationRoute } from './route';
 
 export const PUSH_CHANNEL_ID = 'default';
 
@@ -53,7 +54,9 @@ export function getCurrentPushToken(): string | null {
  * Request permission, obtain an Expo push token and register it with the
  * backend. Returns null when unavailable (web, denied, missing EAS project).
  */
-export async function registerForPushNotifications(): Promise<string | null> {
+export async function registerForPushNotifications(
+  devicePushToken?: Notifications.DevicePushToken,
+): Promise<string | null> {
   if (Platform.OS === 'web') return null;
 
   try {
@@ -86,7 +89,7 @@ export async function registerForPushNotifications(): Promise<string | null> {
       return null;
     }
 
-    const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
+    const token = (await Notifications.getExpoPushTokenAsync({ projectId, devicePushToken })).data;
     await notificationsApi.registerPushToken({
       token,
       platform: Platform.OS === 'ios' ? 'IOS' : 'ANDROID',
@@ -114,20 +117,13 @@ export async function unregisterCurrentPushToken(): Promise<void> {
 
 export function subscribeToPushTokenRefresh(onRegistered?: (token: string) => void): () => void {
   if (Platform.OS === 'web') return () => {};
-  const subscription = Notifications.addPushTokenListener(() => {
-    void registerForPushNotifications().then((token) => {
+  const subscription = Notifications.addPushTokenListener((devicePushToken) => {
+    // Reuse the token we were given: fetching it again re-triggers this listener.
+    void registerForPushNotifications(devicePushToken).then((token) => {
       if (token) onRegistered?.(token);
     });
   });
   return () => subscription.remove();
-}
-
-function routeFromNotificationData(data: Record<string, unknown> | undefined): string | null {
-  if (!data) return null;
-  if (typeof data.url === 'string' && data.url.startsWith('/')) return data.url;
-  if (typeof data.registrationId === 'string') return `/registration/${data.registrationId}`;
-  if (typeof data.eventId === 'string') return `/event/${data.eventId}`;
-  return '/alerts';
 }
 
 /**
@@ -149,8 +145,8 @@ export function useNotificationDeepLinks(): void {
       const data = response.notification.request.content.data as
         | Record<string, unknown>
         | undefined;
-      const route = routeFromNotificationData(data);
-      if (route) router.push(route as never);
+      const type = typeof data?.type === 'string' ? data.type : null;
+      router.push((notificationRoute(type, data) ?? '/alerts') as never);
       Notifications.clearLastNotificationResponse();
     };
 

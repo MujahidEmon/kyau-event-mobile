@@ -12,7 +12,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { PressableScale } from './PressableScale';
-import { brandGradient, colors, fonts, glass, radii, shadows, spacing } from '@/theme';
+import { brandGradient, colors, fonts, radii, shadows, spacing } from '@/theme';
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 type ButtonSize = 'md' | 'sm';
@@ -129,16 +129,16 @@ const styles = StyleSheet.create({
     letterSpacing: 0.1,
   },
   secondary: {
-    backgroundColor: glass.surfaceStrong,
+    backgroundColor: 'rgba(255,255,255,0.92)',
     borderWidth: 1,
-    borderColor: glass.border,
+    borderColor: colors.brandBorder,
     shadowOpacity: 0,
     elevation: 0,
   },
   danger: {
-    backgroundColor: 'rgba(175,52,32,0.12)',
+    backgroundColor: 'rgba(175,52,32,0.14)',
     borderWidth: 1,
-    borderColor: 'rgba(175,52,32,0.18)',
+    borderColor: 'rgba(175,52,32,0.28)',
     shadowOpacity: 0,
     elevation: 0,
   },

@@ -14,14 +14,16 @@ export function PushBridge() {
 
   useEffect(() => {
     if (status !== 'authenticated') return;
+    let active = true;
     let unsubscribe: (() => void) | null = null;
     const timer = setTimeout(() => {
       void registerForPushNotifications().then((token) => {
-        if (token) unsubscribe = subscribeToPushTokenRefresh();
+        if (token && active) unsubscribe = subscribeToPushTokenRefresh();
       });
     }, 400);
 
     return () => {
+      active = false;
       clearTimeout(timer);
       unsubscribe?.();
     };

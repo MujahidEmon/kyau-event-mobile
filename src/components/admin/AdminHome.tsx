@@ -1,10 +1,9 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, { FadeInDown } from 'react-native-reanimated';
 import { eventsApi, notificationsApi } from '@/api/endpoints';
 import { useAuth } from '@/auth/context';
 import { Badge } from '@/components/ui/Badge';
@@ -14,8 +13,10 @@ import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen } from '@/components/ui/Screen';
 import { EmptyState, ErrorState } from '@/components/ui/States';
 import { SkeletonList, SkeletonStatGrid } from '@/components/ui/Skeleton';
+import { UserAvatar } from '@/components/ui/UserAvatar';
+import { NotificationPanel } from '@/components/notifications/NotificationPanel';
 import { colors, fonts, glass, radii, spacing } from '@/theme';
-import { formatDateTime, initials, statusTone, titleCase } from '@/lib/format';
+import { formatDateTime, statusTone, titleCase } from '@/lib/format';
 import { useFoldableLayout } from '@/foldable/use-foldable-layout';
 import type { EventSummary } from '@/types/api';
 
@@ -103,6 +104,7 @@ export function AdminHome() {
   const router = useRouter();
   const { me, can } = useAuth();
   const { isTwoPane } = useFoldableLayout();
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
 
   const eventsQuery = useQuery({
     queryKey: ['events', 'managed', 'admin'],
@@ -136,19 +138,11 @@ export function AdminHome() {
   const published = myEvents.filter((event) => event.status === 'PUBLISHED').length;
   const unread = unreadQuery.data?.meta?.unread ?? 0;
 
-  const firstName = me?.fullName?.split(' ')[0] ?? 'Admin';
-  const greeting =
-    new Date().getHours() < 12
-      ? 'Good morning'
-      : new Date().getHours() < 17
-        ? 'Good afternoon'
-        : 'Good evening';
-
   const tools = [
     {
       key: 'events',
       label: 'All events',
-      hint: 'Create, edit and publish events',
+      hint: 'Create, edit and manage events',
       icon: 'calendar-outline' as const,
       route: '/manage/events',
       visible:
@@ -255,41 +249,38 @@ export function AdminHome() {
   return (
     <Screen
       withTabBar
+      header={
+        <View style={styles.pageHeader}>
+          <View style={styles.headerText}>
+            <Text style={styles.pageTitle}>Events</Text>
+          </View>
+          <View style={styles.headerActions}>
+            <PressableScale
+              pressedScale={0.92}
+              onPress={() => setNotificationsOpen(true)}
+              style={styles.glassButton}
+              accessibilityRole="button"
+              accessibilityLabel="Notifications"
+            >
+              <Ionicons name="notifications-outline" size={20} color="#FFFFFF" />
+              {unread > 0 ? <View style={styles.unreadDot} /> : null}
+            </PressableScale>
+            <PressableScale
+              pressedScale={0.92}
+              onPress={() => router.push('/profile')}
+              style={styles.avatar}
+              accessibilityRole="button"
+              accessibilityLabel="Profile"
+            >
+              <UserAvatar fullName={me?.fullName} mediaId={me?.avatarMediaId} />
+            </PressableScale>
+          </View>
+        </View>
+      }
       refreshing={eventsQuery.isRefetching}
       onRefresh={refresh}
     >
-      <View style={styles.pageHeader}>
-        <View style={styles.headerText}>
-          <Text style={styles.eyebrow}>ADMIN WORKSPACE</Text>
-          <Text style={styles.pageTitle}>Event management</Text>
-          <Text style={styles.pageSub}>
-            {greeting}, {firstName} · Create events, manage yours and assign roles.
-          </Text>
-        </View>
-        <View style={styles.headerActions}>
-          <PressableScale
-            pressedScale={0.92}
-            onPress={() => router.push('/alerts')}
-            style={styles.glassButton}
-            accessibilityRole="button"
-            accessibilityLabel="Notifications"
-          >
-            <Ionicons name="notifications-outline" size={20} color={colors.ink} />
-            {unread > 0 ? <View style={styles.unreadDot} /> : null}
-          </PressableScale>
-          <PressableScale
-            pressedScale={0.92}
-            onPress={() => router.push('/profile')}
-            style={styles.avatar}
-            accessibilityRole="button"
-            accessibilityLabel="Profile"
-          >
-            <Text style={styles.avatarText}>{initials(me?.fullName)}</Text>
-          </PressableScale>
-        </View>
-      </View>
-
-      <Animated.View entering={FadeInDown.duration(320)}>
+      <View>
         <LinearGradient
           colors={['#0D5C31', '#083F20', '#052A16']}
           start={{ x: 0, y: 0 }}
@@ -326,7 +317,7 @@ export function AdminHome() {
             />
           </View>
         </LinearGradient>
-      </Animated.View>
+      </View>
 
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
@@ -355,9 +346,9 @@ export function AdminHome() {
             />
             <StatTile
               icon="hourglass-outline"
-              label="In review"
+              label="In progress"
               value={inReview}
-              hint={inReview ? 'Waiting approval' : 'None pending'}
+              hint={inReview ? 'Pending steps' : 'None pending'}
               onPress={() => router.push('/manage/events' as never)}
             />
             <StatTile
@@ -495,6 +486,8 @@ export function AdminHome() {
           </View>
         </View>
       ) : null}
+
+      <NotificationPanel visible={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
     </Screen>
   );
 }
@@ -502,7 +495,7 @@ export function AdminHome() {
 const styles = StyleSheet.create({
   pageHeader: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: spacing.md,
   },
   headerText: { flex: 1, minWidth: 0, gap: 2 },
@@ -511,7 +504,7 @@ const styles = StyleSheet.create({
     fontSize: 9.5,
     fontWeight: '800',
     letterSpacing: 1.4,
-    color: colors.brandStrong,
+    color: 'rgba(255,255,255,0.74)',
   },
   pageTitle: {
     fontFamily: fonts.bold,
@@ -519,19 +512,19 @@ const styles = StyleSheet.create({
     lineHeight: 30,
     fontWeight: '800',
     letterSpacing: -0.5,
-    color: colors.ink,
+    color: '#FFFFFF',
   },
-  pageSub: { fontSize: 12, lineHeight: 17, color: colors.ink3 },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingTop: 4 },
+  pageSub: { fontSize: 12, lineHeight: 17, color: 'rgba(255,255,255,0.78)' },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   glassButton: {
     width: 42,
     height: 42,
-    borderRadius: 15,
+    borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: glass.surfaceStrong,
+    backgroundColor: 'rgba(255,255,255,0.16)',
     borderWidth: 1,
-    borderColor: glass.border,
+    borderColor: 'rgba(255,255,255,0.28)',
     position: 'relative',
   },
   unreadDot: {
@@ -548,18 +541,13 @@ const styles = StyleSheet.create({
   avatar: {
     width: 42,
     height: 42,
-    borderRadius: 15,
+    borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(8,63,32,0.9)',
+    backgroundColor: 'rgba(255,255,255,0.18)',
     borderWidth: 1,
-    borderColor: glass.border,
-  },
-  avatarText: {
-    fontFamily: fonts.bold,
-    fontSize: 12.5,
-    fontWeight: '800',
-    color: '#FFFFFF',
+    borderColor: 'rgba(255,255,255,0.32)',
+    overflow: 'hidden',
   },
 
   hero: {

@@ -33,6 +33,19 @@ export async function saveAndShareFile(
   }
 }
 
+/** Open an HTML email in the system viewer; in-app browsers reject data: URLs. */
+export async function previewHtml(html: string, filename: string): Promise<void> {
+  if (Platform.OS === 'web') {
+    throw new Error('Email preview is available in the mobile app.');
+  }
+  const file = new File(Paths.cache, filename);
+  file.create({ overwrite: true });
+  await file.write(html);
+  const options = { mimeType: 'text/html' };
+  if (await File.canPreview(file, options)) await File.preview(file, options);
+  else await Sharing.shareAsync(file.uri, options);
+}
+
 export function saveAndSharePdf(
   bytes: ArrayBuffer,
   filename: string,

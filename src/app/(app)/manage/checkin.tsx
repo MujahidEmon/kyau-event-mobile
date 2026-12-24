@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
 import { eventsApi, ticketsApi } from '@/api/endpoints';
-import { describeError } from '@/api/errors';
+import { describeError, toApiError } from '@/api/errors';
 import { useAuth } from '@/auth/context';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -17,6 +17,7 @@ import { useToast } from '@/components/ui/Toast';
 import { StaffEventPicker } from '@/components/staff/StaffEventPicker';
 import { colors, fonts, radii, spacing } from '@/theme';
 import { formatDateTime } from '@/lib/format';
+import { createScanGuard } from '@/lib/scan-guard';
 import { useFoldableLayout } from '@/foldable/use-foldable-layout';
 
 interface ScanResult {
@@ -76,7 +77,7 @@ function EventScanner({ eventId }: { eventId: string }) {
   const [manualToken, setManualToken] = useState('');
   const [result, setResult] = useState<ScanResult | null>(null);
   const lockRef = useRef(false);
-  const lastScanRef = useRef<{ value: string; at: number } | null>(null);
+  const [scanGuard] = useState(() => createScanGuard());
 
   const eventQuery = useQuery({
     queryKey: ['event', eventId],
@@ -93,17 +94,9 @@ function EventScanner({ eventId }: { eventId: string }) {
     const token = rawToken.trim();
     if (!token || lockRef.current) return;
 
-    if (source === 'scan') {
-      const now = Date.now();
-      if (
-        lastScanRef.current &&
-        lastScanRef.current.value === token &&
-        now - lastScanRef.current.at < 1200
-      ) {
-        return;
-      }
-      lastScanRef.current = { value: token, at: now };
-    }
+    // Ignore the same ticket until it leaves the camera's view, so a successful
+    // check-in is not replaced by "already used".
+    if (source === 'scan' && !scanGuard.accept(token, Date.now())) return;
 
     lockRef.current = true;
     setProcessing(true);
@@ -125,12 +118,14 @@ function EventScanner({ eventId }: { eventId: string }) {
       void queryClient.invalidateQueries({ queryKey: ['attendance', eventId] });
     } catch (error) {
       const message = describeError(error, 'Check-in failed.');
+      if (toApiError(error).isNetwork) scanGuard.reset();
       setResult({ type: 'error', title: 'Check-in failed', message });
       toast.error(message);
     } finally {
       setProcessing(false);
       if (source === 'scan') {
         setTimeout(() => {
+          scanGuard.resume(Date.now());
           lockRef.current = false;
           setPaused(false);
         }, 1600);
@@ -148,9 +143,6 @@ function EventScanner({ eventId }: { eventId: string }) {
         <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle}>Check-in</Text>
-          <Text style={styles.topSub} numberOfLines={1}>
-            {eventQuery.data?.title ?? 'Ticket scanner'}
-          </Text>
         </View>
       </View>
 

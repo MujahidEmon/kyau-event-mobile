@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   StyleSheet,
   View,
@@ -20,7 +19,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { glass, radii, spacing } from '@/theme';
+import { radii, spacing } from '@/theme';
 
 interface GlassModalProps {
   visible: boolean;
@@ -58,9 +57,9 @@ export function GlassModal({
         requestAnimationFrame(() => {
           progress.set(
             withSpring(1, {
-              damping: 22,
-              stiffness: 240,
-              mass: 0.75,
+              damping: 24,
+              stiffness: 250,
+              mass: 0.8,
             }),
           );
         });
@@ -69,8 +68,10 @@ export function GlassModal({
     }
 
     if (!mountedRef.current) return undefined;
-    progress.set(withTiming(0, { duration: 190, easing: Easing.out(Easing.cubic) }));
-    closeTimer.current = setTimeout(() => setMounted(false), 210);
+    progress.set(
+      withTiming(0, { duration: 230, easing: Easing.bezier(0.32, 0, 0.24, 1) }),
+    );
+    closeTimer.current = setTimeout(() => setMounted(false), 250);
     return undefined;
   }, [visible, progress]);
 
@@ -89,17 +90,17 @@ export function GlassModal({
     const value = progress.get();
     if (variant === 'sheet') {
       return {
-        opacity: interpolate(value, [0, 0.5, 1], [0, 0.86, 1], Extrapolation.CLAMP),
+        opacity: interpolate(value, [0, 0.4, 1], [0, 0.88, 1], Extrapolation.CLAMP),
         transform: [
-          { translateY: interpolate(value, [0, 1], [64, 0], Extrapolation.CLAMP) },
+          { translateY: interpolate(value, [0, 1], [96, 0], Extrapolation.CLAMP) },
         ],
       };
     }
     return {
-      opacity: interpolate(value, [0, 0.5, 1], [0, 0.86, 1], Extrapolation.CLAMP),
+      opacity: interpolate(value, [0, 0.4, 1], [0, 0.88, 1], Extrapolation.CLAMP),
       transform: [
-        { translateY: interpolate(value, [0, 1], [22, 0], Extrapolation.CLAMP) },
-        { scale: interpolate(value, [0, 1], [0.94, 1], Extrapolation.CLAMP) },
+        { translateY: interpolate(value, [0, 1], [20, 0], Extrapolation.CLAMP) },
+        { scale: interpolate(value, [0, 1], [0.95, 1], Extrapolation.CLAMP) },
       ],
     };
   });
@@ -117,7 +118,7 @@ export function GlassModal({
       <View style={styles.root}>
         <Animated.View style={[StyleSheet.absoluteFill, backdropStyle]}>
           <LinearGradient
-            colors={['rgba(4,24,13,0.42)', 'rgba(3,18,10,0.78)']}
+            colors={['rgba(4,24,13,0.56)', 'rgba(2,16,9,0.84)']}
             start={{ x: 0.1, y: 0 }}
             end={{ x: 0.9, y: 1 }}
             style={StyleSheet.absoluteFill}
@@ -133,7 +134,7 @@ export function GlassModal({
 
         <KeyboardAvoidingView
           pointerEvents="box-none"
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
           style={[
             styles.layer,
             variant === 'sheet' && styles.sheetLayer,
@@ -155,11 +156,13 @@ export function GlassModal({
           >
             <LinearGradient
               pointerEvents="none"
-              colors={['rgba(255,255,255,0.78)', 'rgba(255,255,255,0.28)']}
+              colors={['rgba(255,255,255,0.84)', 'rgba(232,245,238,0.58)']}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={StyleSheet.absoluteFill}
             />
+            <View pointerEvents="none" style={styles.panelGlow} />
+            <View pointerEvents="none" style={styles.panelAccent} />
             {variant === 'sheet' ? <View style={styles.handle} /> : null}
             {children}
           </Animated.View>
@@ -193,11 +196,34 @@ const styles = StyleSheet.create({
     paddingVertical: 0,
   },
   panel: {
-    backgroundColor: glass.surfaceStrong,
+    backgroundColor: 'rgba(250,253,251,0.98)',
     borderWidth: 1,
-    borderColor: glass.border,
+    borderColor: 'rgba(207,229,216,0.95)',
     overflow: 'hidden',
     gap: spacing.md,
+    shadowColor: '#03180C',
+    shadowOpacity: 0.24,
+    shadowRadius: 28,
+    shadowOffset: { width: 0, height: 14 },
+    elevation: 16,
+  },
+  panelGlow: {
+    position: 'absolute',
+    width: 220,
+    height: 220,
+    borderRadius: 999,
+    right: -95,
+    top: -115,
+    backgroundColor: 'rgba(15,137,67,0.10)',
+  },
+  panelAccent: {
+    position: 'absolute',
+    width: 160,
+    height: 160,
+    borderRadius: 999,
+    left: -80,
+    bottom: -95,
+    backgroundColor: 'rgba(243,116,44,0.06)',
   },
   centerPanel: {
     width: '100%',
@@ -214,10 +240,10 @@ const styles = StyleSheet.create({
   },
   handle: {
     alignSelf: 'center',
-    width: 42,
+    width: 44,
     height: 5,
     borderRadius: 3,
-    backgroundColor: 'rgba(13,26,18,0.16)',
+    backgroundColor: 'rgba(8,63,32,0.22)',
     marginBottom: spacing.xs,
   },
 });

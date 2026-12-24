@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Redirect } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/auth/context';
 import { describeError } from '@/api/errors';
@@ -28,6 +28,7 @@ import { colors, fonts, glass, radii, spacing } from '@/theme';
 const LOGO = require('@/assets/images/logo.png');
 
 export default function LoginScreen() {
+  const router = useRouter();
   const { status, signIn, reconnect, bootError } = useAuth();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -100,7 +101,7 @@ export default function LoginScreen() {
       <GlassBackdrop />
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
       >
         <ScrollView
           contentContainerStyle={styles.content}
@@ -176,6 +177,14 @@ export default function LoginScreen() {
               fullWidth
               icon="log-in-outline"
             />
+
+            <Pressable
+              onPress={() => router.push('/reset-password' as never)}
+              style={styles.resetLink}
+            >
+              <Ionicons name="key-outline" size={14} color={colors.brandStrong} />
+              <Text style={styles.resetLinkText}>Have a reset token? Reset password</Text>
+            </Pressable>
 
             <View style={styles.footerNote}>
               <Ionicons name="shield-checkmark-outline" size={14} color={colors.ink3} />
@@ -369,6 +378,14 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   footerText: { fontSize: 11.5, color: colors.ink3 },
+  resetLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 4,
+  },
+  resetLinkText: { fontSize: 12, fontWeight: '700', color: colors.brandStrong },
   devNote: {
     borderRadius: radii.md,
     backgroundColor: glass.surfaceSoft,

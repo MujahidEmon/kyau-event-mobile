@@ -1,18 +1,21 @@
 import { useEffect, useState } from 'react';
 
 /**
- * Returns the current timestamp, refreshed on an interval. Starts at 0 until
- * the first timer tick so renders stay pure (no Date.now() in render body).
+ * Returns the current timestamp, refreshed on an interval. Seeds the value on
+ * first render so screens don't needlessly render twice when they mount.
  */
 export function useNow(intervalMs = 30_000): number {
-  const [now, setNow] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    const update = () => setNow(Date.now());
-    const kickoff = setTimeout(update, 0);
-    const interval = setInterval(update, intervalMs);
+    // Also runs when a paused tab reopens, where the last value can be old.
+    const catchUp = setTimeout(
+      () => setNow((current) => (Date.now() - current > 1000 ? Date.now() : current)),
+      0,
+    );
+    const interval = setInterval(() => setNow(Date.now()), intervalMs);
     return () => {
-      clearTimeout(kickoff);
+      clearTimeout(catchUp);
       clearInterval(interval);
     };
   }, [intervalMs]);

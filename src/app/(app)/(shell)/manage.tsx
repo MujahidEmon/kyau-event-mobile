@@ -24,7 +24,7 @@ const SECTIONS: ManageSection[] = [
   {
     key: 'events',
     title: 'Event management',
-    description: 'Create, edit, submit, publish and manage event lifecycle.',
+    description: 'Create, edit, submit and manage the event lifecycle.',
     icon: 'calendar-outline',
     anyPermissions: [
       'event:create',
@@ -34,14 +34,6 @@ const SECTIONS: ManageSection[] = [
       'event:read_assigned',
     ],
     route: '/manage/events',
-  },
-  {
-    key: 'approvals',
-    title: 'Approvals',
-    description: 'HOD stage-1 and Super Admin final event approvals.',
-    icon: 'checkmark-done-outline',
-    anyPermissions: ['event:approve', 'event:hod_approve'],
-    route: '/manage/approvals',
   },
   {
     key: 'registrations',
@@ -79,7 +71,7 @@ const SECTIONS: ManageSection[] = [
   {
     key: 'reports',
     title: 'Reports',
-    description: 'Event, department and institution summaries with CSV export.',
+    description: 'Event, department and institution summaries with PDF and CSV export.',
     icon: 'bar-chart-outline',
     anyPermissions: ['report:read_assigned', 'report:read_dept', 'report:read_any'],
     route: '/manage/reports',
@@ -157,10 +149,6 @@ export default function ManageScreen() {
     <Screen withTabBar>
       <View style={styles.pageHeader}>
         <Text style={styles.pageTitle}>Manage</Text>
-        <Text style={styles.pageSub}>
-          {visibleSections.length} work area{visibleSections.length === 1 ? '' : 's'} available for
-          your role
-        </Text>
       </View>
 
       {visibleSections.length === 0 ? (

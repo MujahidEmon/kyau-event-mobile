@@ -13,6 +13,8 @@ import { Screen } from '@/components/ui/Screen';
 import { TextField } from '@/components/ui/TextField';
 import { EmptyState, ErrorState } from '@/components/ui/States';
 import { SkeletonEventCards, SkeletonStatGrid } from '@/components/ui/Skeleton';
+import { UserAvatar } from '@/components/ui/UserAvatar';
+import { NotificationPanel } from '@/components/notifications/NotificationPanel';
 import { EventCard } from '@/components/events/EventCard';
 import { StudentHome } from '@/components/student/StudentHome';
 import { AdminHome } from '@/components/admin/AdminHome';
@@ -20,10 +22,9 @@ import { SuperAdminHome } from '@/components/admin/SuperAdminHome';
 import { DepartmentHome } from '@/components/staff/DepartmentHome';
 import { isFacultyAccount, isHodAccount, isStaffUser, isSuperAdminUser } from '@/permissions';
 import { colors, fonts, radii, spacing } from '@/theme';
-import { formatDate, initials, statusTone, titleCase } from '@/lib/format';
+import { formatDate, statusTone, titleCase } from '@/lib/format';
 import { useNow } from '@/hooks/use-now';
 import { useFoldableLayout } from '@/foldable/use-foldable-layout';
-import Animated, { FadeInDown } from 'react-native-reanimated';
 import {
   clearRegistrationDraft,
   listRegistrationDrafts,
@@ -75,6 +76,8 @@ function StaffHomeScreen() {
   const now = useNow();
   const { isTwoPane } = useFoldableLayout();
   const [search, setSearch] = useState('');
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [visibleEvents, setVisibleEvents] = useState(8);
 
   const draftsQuery = useQuery({
     queryKey: ['registration-drafts', me?.id],
@@ -139,13 +142,14 @@ function StaffHomeScreen() {
     );
   }, [events, search]);
 
+  const displayedEvents = filteredEvents.slice(0, visibleEvents);
+  const remainingEvents = filteredEvents.length - displayedEvents.length;
   const confirmedCount = registrations.filter((reg) => reg.status === 'CONFIRMED').length;
   const pendingPayments = registrations.filter((reg) =>
     ['SUBMITTED', 'UNDER_REVIEW', 'RESUBMISSION_REQUIRED'].includes(reg.paymentStatus),
   ).length;
 
   const firstName = me?.fullName?.split(' ')[0] ?? 'there';
-  const roleLabel = me?.roles?.[0]?.name ? titleCase(me.roles[0].name) : 'Member';
 
   const refreshing =
     dashboardQuery.isRefetching || eventsQuery.isRefetching || registrationsQuery.isRefetching;
@@ -158,29 +162,30 @@ function StaffHomeScreen() {
   };
 
   return (
-    <Screen withTabBar refreshing={refreshing} onRefresh={refresh}>
-      <View style={styles.header}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{initials(me?.fullName)}</Text>
+    <Screen
+      withTabBar
+      header={
+        <View style={styles.header}>
+          <View style={styles.avatar}>
+            <UserAvatar fullName={me?.fullName} mediaId={me?.avatarMediaId} />
+          </View>
+          <View style={styles.headerText}>
+            <Text style={styles.greeting}>Hi, {firstName}</Text>
+          </View>
+          <Pressable
+            onPress={() => setNotificationsOpen(true)}
+            style={styles.bellButton}
+            accessibilityRole="button"
+            accessibilityLabel="Notifications"
+          >
+            <Ionicons name="notifications-outline" size={21} color="#FFFFFF" />
+            {unread > 0 ? <View style={styles.bellDot} /> : null}
+          </Pressable>
         </View>
-        <View style={styles.headerText}>
-          <Text style={styles.greeting}>Hi, {firstName}</Text>
-          <Text style={styles.roleLine} numberOfLines={1}>
-            {roleLabel}
-            {me?.department?.code ? ` · ${me.department.code}` : ''}
-          </Text>
-        </View>
-        <Pressable
-          onPress={() => router.push('/alerts')}
-          style={styles.bellButton}
-          accessibilityRole="button"
-          accessibilityLabel="Notifications"
-        >
-          <Ionicons name="notifications-outline" size={21} color={colors.ink} />
-          {unread > 0 ? <View style={styles.bellDot} /> : null}
-        </Pressable>
-      </View>
-
+      }
+      refreshing={refreshing}
+      onRefresh={refresh}
+    >
       {activeDraft ? (
         <Card tone="brand" style={styles.draftCard}>
           <View style={styles.draftRow}>
@@ -322,22 +327,32 @@ function StaffHomeScreen() {
           />
         </Card>
       ) : (
-        <View style={[styles.eventList, isTwoPane && styles.eventListWide]}>
-          {filteredEvents.map((event, index) => (
-            <Animated.View
-              key={event.id}
-              entering={FadeInDown.delay(Math.min(index * 55, 330)).duration(340)}
-              style={isTwoPane ? styles.eventCellWide : undefined}
-            >
-              <EventCard
-                event={event}
-                now={now}
-                onPress={() => router.push(`/event/${event.id}` as never)}
-                actionLabel={staff ? 'Open' : 'Details'}
-              />
-            </Animated.View>
-          ))}
-        </View>
+        <>
+          <View style={[styles.eventList, isTwoPane && styles.eventListWide]}>
+            {displayedEvents.map((event) => (
+              <View
+                key={event.id}
+                style={isTwoPane ? styles.eventCellWide : undefined}
+              >
+                <EventCard
+                  event={event}
+                  now={now}
+                  onPress={() => router.push(`/event/${event.id}` as never)}
+                  actionLabel={staff ? 'Open' : 'Details'}
+                />
+              </View>
+            ))}
+          </View>
+          {remainingEvents > 0 ? (
+            <Button
+              label={`Show ${Math.min(8, remainingEvents)} more`}
+              variant="secondary"
+              size="sm"
+              fullWidth
+              onPress={() => setVisibleEvents((count) => count + 8)}
+            />
+          ) : null}
+        </>
       )}
 
       {registrations.length > 0 ? (
@@ -393,6 +408,8 @@ function StaffHomeScreen() {
           </View>
         </View>
       ) : null}
+
+      <NotificationPanel visible={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
     </Screen>
   );
 }
@@ -412,6 +429,8 @@ export default function HomeScreen() {
   if (isFacultyAccount(me)) {
     return <DepartmentHome mode="faculty" />;
   }
+  // A student or faculty-staff account with event-scoped duties keeps the
+  // participant home; its duties are reachable from My roles / quick actions.
   return isStaffUser(me) ? <StaffHomeScreen /> : <StudentHome />;
 }
 
@@ -420,16 +439,13 @@ const styles = StyleSheet.create({
   avatar: {
     width: 44,
     height: 44,
-    borderRadius: 14,
-    backgroundColor: colors.brandWash,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.32)',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  avatarText: {
-    fontFamily: fonts.bold,
-    fontSize: 13,
-    fontWeight: '800',
-    color: colors.brandStrong,
+    overflow: 'hidden',
   },
   headerText: { flex: 1, minWidth: 0 },
   greeting: {
@@ -437,22 +453,19 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '800',
     letterSpacing: -0.4,
-    color: colors.ink,
+    color: '#FFFFFF',
   },
-  roleLine: { fontSize: 11.5, color: colors.ink3, marginTop: 2 },
+  roleLine: { fontSize: 11.5, color: 'rgba(255,255,255,0.75)', marginTop: 2 },
   bellButton: {
     width: 42,
     height: 42,
-    borderRadius: 14,
-    backgroundColor: colors.surface,
+    borderRadius: 21,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
-    shadowColor: colors.ink,
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 2,
   },
   bellDot: {
     position: 'absolute',
@@ -463,7 +476,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     backgroundColor: colors.accent,
     borderWidth: 2,
-    borderColor: colors.surface,
+    borderColor: '#FFFFFF',
   },
   draftCard: { gap: spacing.md },
   draftRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },

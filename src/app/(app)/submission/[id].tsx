@@ -2,22 +2,26 @@ import { useState } from 'react';
 import {
   Image,
   Linking,
+  Pressable,
   StyleSheet,
+  Switch,
   Text,
   View,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-import { paymentsApi, ticketsApi } from '@/api/endpoints';
+import { paymentsApi, registrationsApi, ticketsApi } from '@/api/endpoints';
 import { describeError } from '@/api/errors';
 import { useAuth } from '@/auth/context';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { GlassModal } from '@/components/ui/GlassModal';
 import { ReasonModal } from '@/components/ui/ReasonModal';
 import { Screen } from '@/components/ui/Screen';
 import { ErrorState } from '@/components/ui/States';
+import { TextField } from '@/components/ui/TextField';
 import { SkeletonDetail } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { colors, fonts, radii, spacing } from '@/theme';
@@ -52,8 +56,15 @@ export default function PaymentSubmissionReviewScreen() {
   const [verifying, setVerifying] = useState(false);
   const [openingReview, setOpeningReview] = useState(false);
   const [sendingTicket, setSendingTicket] = useState(false);
+  const [approvingRegistration, setApprovingRegistration] = useState(false);
+  const [approvePending, setApprovePending] = useState(true);
   const [reasonAction, setReasonAction] = useState<ReasonAction>(null);
   const [reasonLoading, setReasonLoading] = useState(false);
+  const [verifyOpen, setVerifyOpen] = useState(false);
+  const [verifyNote, setVerifyNote] = useState('');
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [note, setNote] = useState('');
+  const [savingNote, setSavingNote] = useState(false);
 
   const submissionQuery = useQuery({
     queryKey: ['submission', submissionId],
@@ -73,6 +84,8 @@ export default function PaymentSubmissionReviewScreen() {
     canForEvent('event:update', eventId, departmentId) ||
     canForEvent('payment:verify', eventId, departmentId) ||
     canForEvent('registration:approve', eventId, departmentId);
+  const canApproveRegistration = canForEvent('registration:approve', eventId, departmentId);
+  const canAddNote = canForEvent('payment:add_note', eventId, departmentId);
 
   const proofQuery = useQuery({
     queryKey: ['submission-proof', submissionId],
@@ -123,17 +136,22 @@ export default function PaymentSubmissionReviewScreen() {
     void queryClient.invalidateQueries({ queryKey: ['approvals'] });
   };
 
-  const verify = async () => {
+  const verify = async (noteText?: string) => {
     if (verifying) return;
     setVerifying(true);
     try {
-      const result = await paymentsApi.verify(submission.id);
+      const registrationPending = registration?.status === 'PENDING';
+      const result = await paymentsApi.verify(submission.id, noteText, {
+        approvePending: registrationPending && approvePending,
+      });
       const confirmed = result?.registration?.status === 'CONFIRMED';
       toast.ok(
         confirmed
-          ? 'Payment verified — registration confirmed.'
+          ? 'Payment verified — registration confirmed. Ticket issued and email queued.'
           : 'Payment verified. Registration still needs approval.',
       );
+      setVerifyOpen(false);
+      setVerifyNote('');
       invalidate();
       await submissionQuery.refetch();
       await reviewsQuery.refetch();
@@ -142,6 +160,21 @@ export default function PaymentSubmissionReviewScreen() {
       await submissionQuery.refetch();
     } finally {
       setVerifying(false);
+    }
+  };
+
+  const approveRegistrationAndIssueTicket = async () => {
+    if (approvingRegistration || !registration?.id) return;
+    setApprovingRegistration(true);
+    try {
+      await registrationsApi.approve(registration.id);
+      toast.ok('Registration approved. Ticket issued and email queued.');
+      invalidate();
+      await submissionQuery.refetch();
+    } catch (error) {
+      toast.error(describeError(error, 'Could not approve the registration.'));
+    } finally {
+      setApprovingRegistration(false);
     }
   };
 
@@ -190,6 +223,26 @@ export default function PaymentSubmissionReviewScreen() {
     }
   };
 
+  const addNote = async () => {
+    if (savingNote) return;
+    if (!note.trim()) {
+      toast.error('Enter an internal note.');
+      return;
+    }
+    setSavingNote(true);
+    try {
+      await paymentsApi.addNote(submission.id, note.trim());
+      toast.ok('Internal note added.');
+      setNote('');
+      setNoteOpen(false);
+      await reviewsQuery.refetch();
+    } catch (error) {
+      toast.error(describeError(error, 'Could not add the note.'));
+    } finally {
+      setSavingNote(false);
+    }
+  };
+
   const sendTicket = async () => {
     if (sendingTicket || !registration?.id) return;
     setSendingTicket(true);
@@ -227,6 +280,7 @@ export default function PaymentSubmissionReviewScreen() {
   const isActionable = ['SUBMITTED', 'UNDER_REVIEW'].includes(submission.status);
   const verified = submission.status === 'VERIFIED';
   const registrationConfirmed = registration?.status === 'CONFIRMED';
+  const registrationPending = registration?.status === 'PENDING';
   const ticketReady = verified && registrationConfirmed;
   const reviews = reviewsQuery.data?.data ?? [];
 
@@ -243,9 +297,6 @@ export default function PaymentSubmissionReviewScreen() {
         <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle}>Payment review</Text>
-          <Text style={styles.topSub} numberOfLines={1}>
-            {registration?.event?.title ?? 'Manual payment'}
-          </Text>
         </View>
       </View>
 
@@ -361,8 +412,8 @@ export default function PaymentSubmissionReviewScreen() {
               </Text>
               <Text style={styles.hintText}>
                 {registrationConfirmed
-                  ? 'Send the branded QR ticket email to the participant.'
-                  : 'The registration is not confirmed yet. The ticket can be sent once it is confirmed.'}
+                  ? 'The ticket is issued and its email is queued automatically. Send Ticket resends it.'
+                  : 'The registration is still pending approval. Approve it to issue the ticket and queue its email.'}
               </Text>
             </View>
           </View>
@@ -374,6 +425,17 @@ export default function PaymentSubmissionReviewScreen() {
               disabled={sendingTicket}
               fullWidth
               onPress={() => void sendTicket()}
+            />
+          ) : null}
+          {!ticketReady && registrationPending && canApproveRegistration ? (
+            <Button
+              label={approvingRegistration ? 'Approving…' : 'Approve & issue ticket'}
+              icon="checkmark-circle-outline"
+              variant="secondary"
+              loading={approvingRegistration}
+              disabled={approvingRegistration}
+              fullWidth
+              onPress={() => void approveRegistrationAndIssueTicket()}
             />
           ) : null}
         </Card>
@@ -420,9 +482,32 @@ export default function PaymentSubmissionReviewScreen() {
               loading={verifying}
               disabled={verifying || reasonLoading || openingReview}
               fullWidth
-              onPress={() => void verify()}
+              onPress={() => {
+                setVerifyNote('');
+                setApprovePending(true);
+                setVerifyOpen(true);
+              }}
             />
           ) : null}
+        </Card>
+      ) : null}
+
+      {canAddNote ? (
+        <Card style={styles.card}>
+          <Text style={styles.sectionHeading}>Internal notes</Text>
+          <Text style={styles.hintText}>
+            Private to staff. Notes are recorded in the audit log and review history.
+          </Text>
+          <Button
+            label="Add internal note"
+            variant="secondary"
+            icon="chatbox-ellipses-outline"
+            fullWidth
+            onPress={() => {
+              setNote('');
+              setNoteOpen(true);
+            }}
+          />
         </Card>
       ) : null}
 
@@ -470,6 +555,110 @@ export default function PaymentSubmissionReviewScreen() {
           ))}
         </Card>
       ) : null}
+
+      <GlassModal
+        visible={verifyOpen}
+        onClose={() => {
+          if (!verifying) setVerifyOpen(false);
+        }}
+        variant="sheet"
+        closeOnBackdrop={!verifying}
+      >
+        <View style={styles.modalHeader}>
+          <View style={styles.modalIcon}>
+            <Ionicons name="checkmark-circle-outline" size={20} color={colors.brandStrong} />
+          </View>
+          <View style={styles.modalHeaderText}>
+            <Text style={styles.modalTitle}>Verify payment</Text>
+            <Text style={styles.modalSub}>
+              {registrationPending
+                ? 'Approve the pending registration together with verification to confirm it, issue the ticket, and queue its email.'
+                : 'Verifying confirms the registration and issues the ticket when approval is already satisfied.'}
+            </Text>
+          </View>
+          <Pressable onPress={() => !verifying && setVerifyOpen(false)} style={styles.modalClose}>
+            <Ionicons name="close" size={18} color={colors.ink2} />
+          </Pressable>
+        </View>
+        <View style={styles.modalForm}>
+          {registrationPending && canVerify ? (
+            <View style={styles.approveRow}>
+              <View style={styles.approveCopy}>
+                <Text style={styles.approveLabel}>Approve pending registration</Text>
+                <Text style={styles.hintText}>
+                  Confirms the registration, issues the ticket, and queues its email.
+                </Text>
+              </View>
+              <Switch
+                value={approvePending}
+                onValueChange={setApprovePending}
+                trackColor={{ false: colors.line2, true: colors.brand }}
+                thumbColor="#FFFFFF"
+              />
+            </View>
+          ) : null}
+          <TextField
+            label="Note (optional)"
+            value={verifyNote}
+            onChangeText={setVerifyNote}
+            multiline
+            placeholder="Optional note recorded with this decision"
+          />
+          <Button
+            label={
+              verifying
+                ? 'Verifying…'
+                : registrationPending && approvePending
+                  ? 'Verify & approve'
+                  : 'Verify payment'
+            }
+            icon="checkmark-circle-outline"
+            loading={verifying}
+            disabled={verifying}
+            fullWidth
+            onPress={() => void verify(verifyNote)}
+          />
+        </View>
+      </GlassModal>
+
+      <GlassModal
+        visible={noteOpen}
+        onClose={() => {
+          if (!savingNote) setNoteOpen(false);
+        }}
+        variant="sheet"
+        closeOnBackdrop={!savingNote}
+      >
+        <View style={styles.modalHeader}>
+          <View style={styles.modalIcon}>
+            <Ionicons name="chatbox-ellipses-outline" size={20} color={colors.brandStrong} />
+          </View>
+          <View style={styles.modalHeaderText}>
+            <Text style={styles.modalTitle}>Add internal note</Text>
+            <Text style={styles.modalSub}>Not shown to the participant.</Text>
+          </View>
+          <Pressable onPress={() => !savingNote && setNoteOpen(false)} style={styles.modalClose}>
+            <Ionicons name="close" size={18} color={colors.ink2} />
+          </Pressable>
+        </View>
+        <View style={styles.modalForm}>
+          <TextField
+            label="Internal note *"
+            value={note}
+            onChangeText={setNote}
+            multiline
+            placeholder="e.g. Verified against bank statement"
+          />
+          <Button
+            label={savingNote ? 'Saving…' : 'Save note'}
+            icon="checkmark-outline"
+            loading={savingNote}
+            disabled={savingNote}
+            fullWidth
+            onPress={() => void addNote()}
+          />
+        </View>
+      </GlassModal>
 
       <ReasonModal
         visible={Boolean(reasonAction)}
@@ -591,4 +780,35 @@ const styles = StyleSheet.create({
   reviewMeta: { fontSize: 10.5, color: colors.ink4 },
   reviewText: { fontSize: 12, lineHeight: 17.5, color: colors.ink2 },
   reviewer: { fontSize: 10.5, color: colors.ink3, fontWeight: '600' },
+  modalHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.md },
+  modalIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: colors.brandWash,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalHeaderText: { flex: 1, minWidth: 0, gap: 2 },
+  modalTitle: { fontFamily: fonts.bold, fontSize: 17, fontWeight: '800', color: colors.ink },
+  modalSub: { fontSize: 11.5, lineHeight: 16.5, color: colors.ink3 },
+  modalClose: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface2,
+  },
+  modalForm: { gap: spacing.md, paddingBottom: spacing.lg },
+  approveRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    backgroundColor: colors.surface2,
+    borderRadius: radii.md,
+    padding: spacing.md,
+  },
+  approveCopy: { flex: 1, minWidth: 0, gap: 2 },
+  approveLabel: { fontSize: 12.5, fontWeight: '700', color: colors.ink2 },
 });

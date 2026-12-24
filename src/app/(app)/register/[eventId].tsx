@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-import { eventsApi, paymentsApi, registrationsApi } from '@/api/endpoints';
+import { eventsApi, paymentsApi, registrationsApi, toursApi } from '@/api/endpoints';
 import { uploadMedia } from '@/api/client';
 import { describeError, toApiError } from '@/api/errors';
 import { useAuth } from '@/auth/context';
@@ -25,8 +25,9 @@ import {
 } from '@/components/registration/PaymentForm';
 import { colors, fonts, radii, spacing } from '@/theme';
 import { formatCurrency, formatDateTime, initials, titleCase } from '@/lib/format';
-import { isManagementOnlyAccount } from '@/permissions';
+import { isManagementOnlyAccount, isOrganizerAssignment } from '@/permissions';
 import { newIdempotencyKey } from '@/lib/idempotency';
+import { buildPaymentPayload, isValidTransactionId, resolvePaymentMethod } from '@/lib/payment';
 import { useNow } from '@/hooks/use-now';
 import type { PickedFile } from '@/lib/pickers';
 import {
@@ -43,7 +44,7 @@ import {
   saveRegistrationDraft,
   type RegistrationDraft,
 } from '@/lib/registration-drafts';
-import type { EventSummary, Me, RegistrationSummary } from '@/types/api';
+import type { EventSummary, Me, PaymentConfigSummary, RegistrationSummary } from '@/types/api';
 
 type SubmitResult = {
   registration: RegistrationSummary;
@@ -54,7 +55,7 @@ type SubmitResult = {
 export default function RegisterScreen() {
   const { eventId } = useLocalSearchParams<{ eventId: string }>();
   const router = useRouter();
-  const { me, can, canForEvent } = useAuth();
+  const { me, can } = useAuth();
   const id = Array.isArray(eventId) ? eventId[0] : eventId;
   const managementOnly = isManagementOnlyAccount(me);
   const canRegister = can('registration:create_self');
@@ -75,6 +76,29 @@ export default function RegisterScreen() {
     queryFn: () => getRegistrationDraft(me?.id, String(id)),
     enabled: Boolean(me?.id && id) && canRegister,
     staleTime: Infinity,
+    // Read from storage on every visit: a cached copy would overwrite newer edits.
+    gcTime: 0,
+  });
+  const myAssignmentsQuery = useQuery({
+    queryKey: ['my-assignments'],
+    queryFn: () => eventsApi.myAssignments(),
+    enabled: Boolean(me?.id) && canRegister,
+  });
+  const paymentConfigQuery = useQuery({
+    queryKey: ['payment-config', id],
+    queryFn: () => paymentsApi.config(String(id)),
+    enabled: Boolean(id) && canRegister && Boolean(eventQuery.data?.paymentConfig?.isPaid),
+    retry: false,
+  });
+  const isTour =
+    eventQuery.data?.category?.slug === 'department-tour' ||
+    eventQuery.data?.category?.name === 'Department Tour';
+  const tourQuery = useQuery({
+    queryKey: ['event-tour', id],
+    queryFn: () => toursApi.get(String(id)),
+    enabled: Boolean(id) && canRegister && isTour,
+    // 404 simply means no tour details were added.
+    retry: false,
   });
 
   if (!canRegister) {
@@ -95,7 +119,7 @@ export default function RegisterScreen() {
     );
   }
 
-  if (eventQuery.isLoading || fieldsQuery.isLoading || draftQuery.isLoading) {
+  if (eventQuery.isLoading || fieldsQuery.isLoading || draftQuery.isLoading || myAssignmentsQuery.isLoading || tourQuery.isLoading) {
     return (
       <Screen>
         <SkeletonForm />
@@ -122,16 +146,34 @@ export default function RegisterScreen() {
   if (!me) return null;
 
   const event = eventQuery.data;
-  const managesEvent =
-    canForEvent('event:update', event.id, event.departmentId) ||
-    canForEvent('event:assign_staff', event.id, event.departmentId);
-  if (managesEvent) {
+  const assignments = myAssignmentsQuery.data?.data ?? [];
+  const isEventOrganizer =
+    Boolean(me.id && event.createdById === me.id) ||
+    assignments.some((assignment: any) => isOrganizerAssignment(assignment, event.id));
+  if (isEventOrganizer) {
     return (
       <Screen>
         <Card>
           <AccessDeniedState
             title="Organizers cannot register"
-            message="You manage this event. Organizers cannot register for their own events."
+            message="You organize this event. Organizers cannot register for their own events."
+            onBack={() => router.back()}
+          />
+        </Card>
+      </Screen>
+    );
+  }
+
+  const facultyAccount = ['FACULTY', 'ORGANIZER', 'FACULTY_STAFF'].some((name) =>
+    (me.roles ?? []).some((role: any) => role.name === name),
+  );
+  if (facultyAccount && event.facultyRegistrationEnabled === false) {
+    return (
+      <Screen>
+        <Card>
+          <AccessDeniedState
+            title="Faculty registration is not enabled"
+            message="This event does not allow faculty or faculty-staff registration."
             onBack={() => router.back()}
           />
         </Card>
@@ -147,6 +189,8 @@ export default function RegisterScreen() {
       fields={fields}
       me={me}
       initialDraft={draftQuery.data ?? null}
+      paymentConfigOverride={paymentConfigQuery.data ?? null}
+      tourConsentRequired={Boolean(tourQuery.data?.consentRequired)}
     />
   );
 }
@@ -156,24 +200,36 @@ function RegistrationWizard({
   fields,
   me,
   initialDraft,
+  paymentConfigOverride,
+  tourConsentRequired,
 }: {
   event: EventSummary;
   fields: RegistrationFormField[];
   me: Me;
   initialDraft: RegistrationDraft | null;
+  paymentConfigOverride: PaymentConfigSummary | null;
+  tourConsentRequired: boolean;
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const toast = useToast();
   const now = useNow();
 
-  const paymentConfig = event.paymentConfig ?? null;
+  const paymentConfig =
+    (paymentConfigOverride && paymentConfigOverride.isPaid
+      ? paymentConfigOverride
+      : null) ?? event.paymentConfig ?? null;
   const isPaid = Boolean(paymentConfig?.isPaid);
-  const steps = isPaid
+  const capacity = event.capacity ?? null;
+  const registered = event.registeredCount ?? 0;
+  const full = capacity !== null && registered >= capacity;
+  const collectingPayment = isPaid;
+  const hasCertificate = Boolean(event.certificateConfig?.enabled);
+  const steps = collectingPayment
     ? ['Your details', 'Registration details', 'Payment', 'Review & confirm']
     : ['Your details', 'Registration details', 'Review & confirm'];
   const reviewStep = steps.length - 1;
-  const paymentStep = isPaid ? 2 : -1;
+  const paymentStep = collectingPayment ? 2 : -1;
 
   const [step, setStep] = useState(() =>
     Math.min(Math.max(initialDraft?.step ?? 0, 0), steps.length - 1),
@@ -182,11 +238,26 @@ function RegistrationWizard({
     () => initialDraft?.values ?? {},
   );
   const [consent, setConsent] = useState(() => Boolean(initialDraft?.consent));
-  const [payment, setPayment] = useState<PaymentDraftState>(() => ({
-    method: initialDraft?.paymentMethod ?? 'BKASH',
+  // Asked afresh every time: it is a formal agreement, not a form answer.
+  const [tourConsent, setTourConsent] = useState(false);
+  // The server has the last word, in case the tour details could not be loaded.
+  const [tourConsentDemanded, setTourConsentDemanded] = useState(false);
+  const needsTourConsent = tourConsentRequired || tourConsentDemanded;
+  const consentComplete = consent && (!needsTourConsent || tourConsent);
+  const [paymentInput, setPayment] = useState<PaymentDraftState>(() => ({
+    method: initialDraft?.paymentMethod ?? '',
+    reference: initialDraft?.paymentReference ?? '',
     paymentInfo: initialDraft?.paymentInfo ?? '',
     proof: initialDraft?.paymentProof ?? null,
   }));
+  // The accepted methods can load after a draft, so the choice is checked here.
+  const payment = useMemo<PaymentDraftState>(
+    () => ({
+      ...paymentInput,
+      method: resolvePaymentMethod(paymentConfig, paymentInput.method),
+    }),
+    [paymentInput, paymentConfig],
+  );
   const [paymentErrors, setPaymentErrors] = useState<PaymentFormErrors>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -197,21 +268,16 @@ function RegistrationWizard({
   const [registrationKey] = useState(() => newIdempotencyKey());
   const [paymentKey] = useState(() => newIdempotencyKey());
 
-  const capacity = event.capacity ?? null;
-  const registered = event.registeredCount ?? 0;
-  const full = capacity !== null && registered >= capacity;
   const paymentDeadlinePassed = Boolean(
     paymentConfig?.paymentDeadline &&
       now > 0 &&
       new Date(paymentConfig.paymentDeadline).getTime() < now,
   );
-  const feeLabel = isPaid && paymentConfig
-    ? formatCurrency(paymentConfig.feeAmount, paymentConfig.currency ?? 'BDT')
-    : 'Free';
-
   // Persist an in-progress draft as the participant moves through the steps.
   useEffect(() => {
     if (submitted) return;
+    const refreshDraftList = () =>
+      queryClient.invalidateQueries({ queryKey: ['registration-drafts', me.id] });
     const timer = setTimeout(() => {
       const hasFieldData = Object.values(values).some((value) => {
         if (Array.isArray(value)) return value.length > 0;
@@ -219,9 +285,11 @@ function RegistrationWizard({
         return Boolean(value);
       });
       const hasPaymentData =
-        payment.paymentInfo.trim().length > 0 || Boolean(payment.proof);
+        payment.reference.trim().length > 0 ||
+        payment.paymentInfo.trim().length > 0 ||
+        Boolean(payment.proof);
       if (!hasFieldData && !hasPaymentData && !consent && step === 0) {
-        void clearRegistrationDraft(me.id, event.id);
+        void clearRegistrationDraft(me.id, event.id).then(refreshDraftList);
         return;
       }
       void saveRegistrationDraft(me.id, {
@@ -231,13 +299,14 @@ function RegistrationWizard({
         values,
         consent,
         paymentMethod: payment.method,
+        paymentReference: payment.reference,
         paymentInfo: payment.paymentInfo,
         paymentProof: payment.proof,
         updatedAt: Date.now(),
-      });
+      }).then(refreshDraftList);
     }, 350);
     return () => clearTimeout(timer);
-  }, [submitted, me.id, event.id, event.title, step, values, consent, payment]);
+  }, [submitted, queryClient, me.id, event.id, event.title, step, values, consent, payment]);
 
   const setFieldValue = (field: RegistrationFormField, value: unknown) => {
     setValues((current) => ({ ...current, [field.id]: value }));
@@ -275,10 +344,12 @@ function RegistrationWizard({
   };
 
   const validatePayment = (): boolean => {
-    if (!isPaid) return true;
+    if (!collectingPayment) return true;
     const errors: PaymentFormErrors = {};
     if (!payment.method) errors.method = 'Choose a payment method.';
-    if (!payment.paymentInfo.trim()) errors.info = 'Enter your payment information.';
+    if (!isValidTransactionId(payment.reference)) {
+      errors.reference = 'Enter the transaction ID from your payment (at least 4 letters or digits).';
+    }
     if (paymentConfig?.proofRequired && !payment.proof) {
       errors.proof = 'Upload the payment proof.';
     }
@@ -307,10 +378,10 @@ function RegistrationWizard({
     }
     if (step === 1) {
       if (!validateFields()) return;
-      setStep(isPaid ? paymentStep : reviewStep);
+      setStep(collectingPayment ? paymentStep : reviewStep);
       return;
     }
-    if (isPaid && step === paymentStep) {
+    if (collectingPayment && step === paymentStep) {
       if (!validatePayment()) return;
       setStep(reviewStep);
     }
@@ -330,8 +401,8 @@ function RegistrationWizard({
   };
 
   const submit = async () => {
-    if (submitting || !consent || full) return;
-    if (isPaid && !validatePayment()) {
+    if (submitting || !consentComplete || full) return;
+    if (collectingPayment && !validatePayment()) {
       setStep(paymentStep);
       return;
     }
@@ -341,11 +412,15 @@ function RegistrationWizard({
     try {
       created = await registrationsApi.create(
         event.id,
-        buildRegistrationPayload(fields, values),
+        {
+          ...buildRegistrationPayload(fields, values),
+          ...(tourConsent ? { consentAccepted: true } : {}),
+        },
         registrationKey,
       );
     } catch (error) {
       const apiError = toApiError(error);
+      if (apiError.code === 'consent_required') setTourConsentDemanded(true);
       const mapped: Record<string, string> = {};
       for (const item of apiError.errors ?? []) {
         if (item.field === 'answers' && item.code === 'required') {
@@ -372,16 +447,11 @@ function RegistrationWizard({
     let paymentSubmitted = false;
     let paymentError: string | null = null;
 
-    if (isPaid && paymentConfig) {
+    if (collectingPayment && paymentConfig) {
       try {
         await paymentsApi.submit(
           created.id,
-          {
-            method: payment.method,
-            amount: Number(paymentConfig.feeAmount),
-            paymentInfo: payment.paymentInfo.trim(),
-            ...(payment.proof?.mediaId ? { proofMediaId: payment.proof.mediaId } : {}),
-          },
+          buildPaymentPayload(payment, paymentConfig.feeAmount),
           paymentKey,
         );
         paymentSubmitted = true;
@@ -396,7 +466,7 @@ function RegistrationWizard({
     await clearRegistrationDraft(me.id, event.id);
     invalidateAfterSuccess();
     setSubmitted({ registration: created, paymentSubmitted, paymentError });
-    if (isPaid) {
+    if (collectingPayment) {
       if (paymentSubmitted) {
         toast.ok('Registration & payment submitted. Waiting for verification.');
       } else {
@@ -420,7 +490,7 @@ function RegistrationWizard({
 
   if (submitted) {
     const confirmed = submitted.registration.status === 'CONFIRMED';
-    const paidPending = isPaid && !submitted.paymentSubmitted;
+    const paidPending = collectingPayment && !submitted.paymentSubmitted;
     const ref = submitted.registration.id.slice(0, 8).toUpperCase();
     return (
       <Screen>
@@ -429,17 +499,19 @@ function RegistrationWizard({
             <Ionicons name="checkmark" size={32} color={colors.okInk} />
           </View>
           <Text style={styles.successTitle}>
-            {confirmed ? "You're registered!" : 'Registration submitted'}
+            {confirmed
+              ? "You're registered!"
+              : 'Registration submitted'}
           </Text>
           <Text style={styles.successCopy}>
             {paidPending
-              ? submitted.paymentError ??
-                'Payment is still pending. Open your registration to submit it.'
-              : isPaid
-                ? 'Registration will be completed after your payment is verified. We will notify you when it is confirmed.'
-                : confirmed
-                  ? 'Your seat is confirmed. Open your ticket when you are ready to check in.'
-                  : 'You can track the status from your registration page.'}
+                ? submitted.paymentError ??
+                  'Payment is still pending. Open your registration to submit it.'
+                : collectingPayment
+                  ? 'Registration will be completed after your payment is verified. We will notify you when it is confirmed.'
+                  : confirmed
+                    ? 'Your seat is confirmed. Open your ticket when you are ready to check in.'
+                    : 'You can track the status from your registration page.'}
           </Text>
           <Card style={styles.summaryCard}>
             <Text style={styles.summaryTitle} numberOfLines={2}>
@@ -457,7 +529,7 @@ function RegistrationWizard({
               <Text style={styles.summaryKey}>Payment</Text>
               <Badge
                 label={
-                  isPaid
+                  collectingPayment
                     ? paymentSubmittedToLabel(submitted)
                     : titleCase(submitted.registration.paymentStatus)
                 }
@@ -465,6 +537,20 @@ function RegistrationWizard({
               />
             </View>
           </Card>
+          {hasCertificate ? (
+            <View style={styles.certificateBanner}>
+              <View style={styles.certificateBannerIcon}>
+                <Ionicons name="ribbon-outline" size={18} color={colors.brandStrong} />
+              </View>
+              <View style={styles.certificateBannerCopy}>
+                <Text style={styles.certificateBannerTitle}>Certificate included</Text>
+                <Text style={styles.certificateBannerBody}>
+                  Attend and check in at the event to receive your PDF certificate by email
+                  once it is completed.
+                </Text>
+              </View>
+            </View>
+          ) : null}
           <Button
             label="View my registration"
             icon="document-text-outline"
@@ -477,7 +563,7 @@ function RegistrationWizard({
             label="Back to home"
             variant="ghost"
             fullWidth
-            onPress={() => router.replace('/')}
+            onPress={() => router.dismissTo('/')}
           />
         </View>
       </Screen>
@@ -486,12 +572,12 @@ function RegistrationWizard({
 
   const continueLabel =
     step === reviewStep
-      ? isPaid
+      ? collectingPayment
         ? 'Confirm & submit payment'
         : 'Confirm registration'
-      : isPaid && step === 1
+      : collectingPayment && step === 1
         ? 'Continue to payment'
-        : isPaid && step === paymentStep
+        : collectingPayment && step === paymentStep
           ? 'Continue to review'
           : step === 1
             ? 'Continue to review'
@@ -503,9 +589,6 @@ function RegistrationWizard({
         <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle}>Register</Text>
-          <Text style={styles.topSub} numberOfLines={1}>
-            {event.title} · {feeLabel}
-          </Text>
         </View>
       </View>
 
@@ -526,7 +609,24 @@ function RegistrationWizard({
       {full ? (
         <View style={styles.warningBanner}>
           <Ionicons name="alert-circle-outline" size={17} color={colors.accentStrong} />
-          <Text style={styles.warningText}>This event is full.</Text>
+          <Text style={styles.warningText}>
+            This event is full. New registrations are not accepted.
+          </Text>
+        </View>
+      ) : null}
+
+      {hasCertificate ? (
+        <View style={styles.certificateBanner}>
+          <View style={styles.certificateBannerIcon}>
+            <Ionicons name="ribbon-outline" size={18} color={colors.brandStrong} />
+          </View>
+          <View style={styles.certificateBannerCopy}>
+            <Text style={styles.certificateBannerTitle}>Certificate included</Text>
+            <Text style={styles.certificateBannerBody}>
+              Attend and check in at the event to receive your PDF certificate by email once
+              it is completed.
+            </Text>
+          </View>
         </View>
       ) : null}
 
@@ -588,7 +688,7 @@ function RegistrationWizard({
         )
       ) : null}
 
-      {isPaid && step === paymentStep && paymentConfig ? (
+      {collectingPayment && step === paymentStep && paymentConfig ? (
         <PaymentForm
           config={paymentConfig}
           value={payment}
@@ -610,6 +710,11 @@ function RegistrationWizard({
             <Text style={styles.reviewMeta}>
               {event.venueRef?.name ?? event.venue ?? 'Venue to be announced'}
             </Text>
+            {hasCertificate ? (
+              <Text style={styles.reviewCertificate}>
+                Certificate included · emailed as PDF to attendees after the event
+              </Text>
+            ) : null}
           </Card>
 
           <Card style={styles.reviewCard}>
@@ -630,7 +735,7 @@ function RegistrationWizard({
             )}
           </Card>
 
-          {isPaid && paymentConfig ? (
+          {collectingPayment && paymentConfig ? (
             <Card style={styles.reviewCard}>
               <Text style={styles.reviewHeading}>Payment</Text>
               <InfoRow label="Fee" value={formatCurrency(paymentConfig.feeAmount, paymentConfig.currency ?? 'BDT')} />
@@ -638,7 +743,8 @@ function RegistrationWizard({
                 label="Method"
                 value={PAYMENT_METHOD_LABELS[payment.method] ?? payment.method}
               />
-              <InfoRow label="Payment info" value={payment.paymentInfo || '—'} />
+              <InfoRow label="Transaction ID" value={payment.reference.trim() || '—'} />
+              <InfoRow label="Payment note" value={payment.paymentInfo.trim() || '—'} />
               <InfoRow
                 label="Proof"
                 value={payment.proof?.name ?? 'Not uploaded'}
@@ -661,6 +767,22 @@ function RegistrationWizard({
                 I confirm that the details above are correct and I want to register for this event.
               </Text>
             </Pressable>
+            {needsTourConsent ? (
+              <Pressable
+                onPress={() => setTourConsent((current) => !current)}
+                style={styles.consentRow}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: tourConsent }}
+              >
+                <View style={[styles.checkbox, tourConsent && styles.checkboxChecked]}>
+                  {tourConsent ? <Ionicons name="checkmark" size={15} color="#FFFFFF" /> : null}
+                </View>
+                <Text style={styles.consentText}>
+                  I agree to take part in this tour and to follow the instructions of the tour
+                  supervisor.
+                </Text>
+              </Pressable>
+            ) : null}
           </Card>
 
           {formError ? (
@@ -703,7 +825,7 @@ function RegistrationWizard({
           <Button
             label={continueLabel}
             onPress={() => void submit()}
-            disabled={!consent || full || submitting || uploadingFieldId !== null || paymentUploading}
+            disabled={!consentComplete || full || submitting || uploadingFieldId !== null || paymentUploading}
             loading={submitting}
             fullWidth
             style={styles.nextButton}
@@ -779,6 +901,32 @@ const styles = StyleSheet.create({
     padding: spacing.md,
   },
   warningText: { flex: 1, fontSize: 12, fontWeight: '600', color: colors.accentStrong },
+  certificateBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    backgroundColor: colors.brandWash,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: 'rgba(15,137,67,0.16)',
+    padding: spacing.md,
+  },
+  certificateBannerIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  certificateBannerCopy: { flex: 1, minWidth: 0, gap: 2 },
+  certificateBannerTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: colors.brandInk,
+  },
+  certificateBannerBody: { fontSize: 11.5, lineHeight: 17, color: colors.ink2 },
   accountCard: { gap: 0 },
   accountHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.sm },
   avatar: {
@@ -826,6 +974,13 @@ const styles = StyleSheet.create({
   },
   reviewTitle: { fontFamily: fonts.bold, fontSize: 16, fontWeight: '800', color: colors.ink },
   reviewMeta: { fontSize: 12, color: colors.ink3 },
+  reviewCertificate: {
+    fontSize: 11.5,
+    lineHeight: 17,
+    fontWeight: '600',
+    color: colors.brandStrong,
+    marginTop: 4,
+  },
   consentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   checkbox: {
     width: 23,

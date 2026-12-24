@@ -6,11 +6,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { eventsApi, reportsApi } from '@/api/endpoints';
 import { describeError } from '@/api/errors';
 import { useAuth } from '@/auth/context';
+import { ReportPdfButton } from '@/components/reports/ReportPdfButton';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
-import { AccessDeniedState, EmptyState } from '@/components/ui/States';
-import { SkeletonDetail } from '@/components/ui/Skeleton';
+import { AccessDeniedState, EmptyState, ErrorState } from '@/components/ui/States';
+import { SkeletonDetail, SkeletonList } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { StaffEventPicker } from '@/components/staff/StaffEventPicker';
 import { colors, fonts, spacing } from '@/theme';
@@ -21,7 +22,7 @@ export default function ManageReportsScreen() {
   const { eventId } = useLocalSearchParams<{ eventId?: string }>();
   const id = Array.isArray(eventId) ? eventId[0] : eventId;
   const router = useRouter();
-  const { canAny } = useAuth();
+  const { me, can, canAny } = useAuth();
 
   if (!canAny(['report:read_assigned', 'report:read_dept', 'report:read_any'])) {
     return (
@@ -44,12 +45,88 @@ export default function ManageReportsScreen() {
         subtitle="Select an event to view reports and exports"
         icon="bar-chart-outline"
         anyPermissions={['report:read_assigned', 'report:read_dept', 'report:read_any']}
+        header={<ReportsScopeSummary can={can} me={me} />}
         onSelect={(event) => router.push(`/manage/reports?eventId=${event.id}` as never)}
       />
     );
   }
 
   return <EventReports eventId={id} />;
+}
+
+function formatReportLabel(key: string): string {
+  return key
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .replace(/^./, (char) => char.toUpperCase());
+}
+
+function flattenReport(value: any, prefix = ''): { label: string; value: string }[] {
+  if (value === null || value === undefined) {
+    return prefix ? [{ label: formatReportLabel(prefix), value: '—' }] : [];
+  }
+  if (Array.isArray(value)) {
+    return value.flatMap((item, index) =>
+      flattenReport(item, prefix ? `${prefix} ${index + 1}` : `Item ${index + 1}`),
+    );
+  }
+  if (typeof value === 'object') {
+    return Object.entries(value).flatMap(([key, nested]) =>
+      flattenReport(nested, prefix ? `${prefix} · ${key}` : key),
+    );
+  }
+  return [{ label: formatReportLabel(prefix || 'Value'), value: String(value) }];
+}
+
+function ReportsScopeSummary({
+  can,
+  me,
+}: {
+  can: (permission: string) => boolean;
+  me: ReturnType<typeof useAuth>['me'];
+}) {
+  const canInstitution = can('report:read_any');
+  const departmentId = me?.department?.id ?? null;
+  const canDepartment = Boolean(departmentId) && can('report:read_dept') && !canInstitution;
+  const query = useQuery({
+    queryKey: canInstitution
+      ? ['report', 'institution-summary']
+      : ['report', 'department-summary', departmentId],
+    queryFn: () =>
+      canInstitution
+        ? reportsApi.institutionSummary()
+        : reportsApi.departmentSummary(String(departmentId)),
+    enabled: canInstitution || canDepartment,
+    retry: false,
+  });
+  if (!canInstitution && !canDepartment) return null;
+  const rows = flattenReport(query.data).slice(0, 40);
+  const scopeLabel = canInstitution
+    ? 'Institution-wide'
+    : me?.department?.name ?? 'Department';
+
+  return (
+    <Card style={styles.card}>
+      <View style={styles.cardHeader}>
+        <Ionicons name="stats-chart-outline" size={18} color={colors.brandStrong} />
+        <Text style={styles.cardTitle}>{scopeLabel} summary</Text>
+      </View>
+      {query.isLoading ? (
+        <SkeletonList rows={3} />
+      ) : query.isError ? (
+        <ErrorState
+          message="Could not load the scope summary."
+          onRetry={() => void query.refetch()}
+        />
+      ) : rows.length === 0 ? (
+        <Text style={styles.unavailable}>No summary data available yet.</Text>
+      ) : (
+        rows.map((row, index) => (
+          <SummaryRow key={`${row.label}-${index}`} label={row.label} value={row.value} />
+        ))
+      )}
+    </Card>
+  );
 }
 
 function SummaryRow({ label, value }: { label: string; value: string | number }) {
@@ -107,6 +184,7 @@ function EventReports({ eventId }: { eventId: string }) {
 
   const departmentId = eventQuery.data?.departmentId ?? null;
   const canExport = canForEvent('report:export', eventId, departmentId);
+  const canPdf = canExport || canForEvent('payment:read_assigned', eventId, departmentId);
 
   const registration = registrationQuery.data;
   const payment = paymentQuery.data;
@@ -162,9 +240,6 @@ function EventReports({ eventId }: { eventId: string }) {
         <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle}>Reports</Text>
-          <Text style={styles.topSub} numberOfLines={1}>
-            {eventQuery.data?.title ?? 'Event reports'}
-          </Text>
         </View>
         {canExport ? (
           <Button
@@ -190,6 +265,22 @@ function EventReports({ eventId }: { eventId: string }) {
         </Card>
       ) : (
         <>
+          {canPdf ? (
+            <Card style={styles.card}>
+              <View style={styles.cardHeader}>
+                <Ionicons name="document-text-outline" size={18} color={colors.brandStrong} />
+                <Text style={styles.cardTitle}>Download PDF reports</Text>
+              </View>
+              {(['attendance', 'participants', 'payments', 'summary'] as const).map((kind) => (
+                <ReportPdfButton
+                  key={kind}
+                  kind={kind}
+                  eventId={eventId}
+                  departmentId={departmentId}
+                />
+              ))}
+            </Card>
+          ) : null}
           <Card style={styles.card}>
             <View style={styles.cardHeader}>
               <Ionicons name="people-outline" size={18} color={colors.brandStrong} />

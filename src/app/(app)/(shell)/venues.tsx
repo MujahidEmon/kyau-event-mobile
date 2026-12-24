@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, { FadeInDown } from 'react-native-reanimated';
 import { venuesApi } from '@/api/endpoints';
 import { useAuth } from '@/auth/context';
 import { Badge } from '@/components/ui/Badge';
@@ -82,9 +81,7 @@ export default function VenueDirectoryScreen() {
     >
       <View style={styles.pageHeader}>
         <View style={styles.headerText}>
-          <Text style={styles.eyebrow}>CAMPUS SPACES</Text>
           <Text style={styles.pageTitle}>Venue directory</Text>
-          <Text style={styles.pageSub}>Rooms and halls across the university</Text>
         </View>
         <Badge
           label={`${filtered.length} space${filtered.length === 1 ? '' : 's'}`}
@@ -142,11 +139,8 @@ export default function VenueDirectoryScreen() {
         </Card>
       ) : (
         <View style={styles.list}>
-          {filtered.map((venue, index) => (
-            <Animated.View
-              key={venue.id}
-              entering={FadeInDown.delay(Math.min(index * 45, 280)).duration(320)}
-            >
+          {filtered.map((venue) => (
+            <View key={venue.id}>
               <Card style={styles.venueCard}>
                 <View style={styles.venueTop}>
                   <View style={styles.venueIcon}>
@@ -187,7 +181,7 @@ export default function VenueDirectoryScreen() {
                   </View>
                 </View>
               </Card>
-            </Animated.View>
+            </View>
           ))}
         </View>
       )}

@@ -32,7 +32,6 @@ export default function CommitteesScreen() {
         <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle}>My committees</Text>
-          <Text style={styles.topSub}>Committees and tasks assigned to you</Text>
         </View>
       </View>
 

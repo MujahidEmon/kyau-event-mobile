@@ -147,9 +147,6 @@ function FeedbackContent() {
       <View style={{ width: 40, height: 40 }} />
       <View style={styles.topText}>
         <Text style={styles.topTitle}>Feedback</Text>
-        <Text style={styles.topSub} numberOfLines={1}>
-          {title ? decodeURIComponent(String(title)) : 'Event feedback'}
-        </Text>
       </View>
     </View>
   );
@@ -175,7 +172,7 @@ function FeedbackContent() {
             variant="secondary"
             onPress={() => router.back()}
           />
-          <Button label="Back to home" variant="ghost" onPress={() => router.replace('/')} />
+          <Button label="Back to home" variant="ghost" onPress={() => router.dismissTo('/')} />
         </View>
       </Screen>
     );
@@ -226,7 +223,7 @@ function FeedbackContent() {
       {header}
 
       <View style={styles.intro}>
-        <Text style={styles.introTitle}>{title ? decodeURIComponent(String(title)) : 'Share your feedback'}</Text>
+        <Text style={styles.introTitle}>{title ? String(title) : 'Share your feedback'}</Text>
         <Text style={styles.introSub}>
           Your answers go directly to the event organizers. One submission per registration.
         </Text>

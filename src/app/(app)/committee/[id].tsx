@@ -91,9 +91,6 @@ export default function CommitteeDetailScreen() {
           <Text style={styles.topTitle} numberOfLines={1}>
             {committee.name || titleCase(committee.type)}
           </Text>
-          <Text style={styles.topSub} numberOfLines={1}>
-            {committee.event?.title ?? 'Committee'}
-          </Text>
         </View>
         <Badge label={titleCase(committee.type)} tone="brand" dot={false} />
       </View>

@@ -3,6 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { Badge } from '@/components/ui/Badge';
 import { PressableScale } from '@/components/ui/PressableScale';
+import { MediaImage } from '@/components/ui/MediaImage';
 import { colors, fonts, glass, radii, spacing } from '@/theme';
 import { formatCurrency, formatDateTime, statusTone, titleCase } from '@/lib/format';
 import type { EventSummary } from '@/types/api';
@@ -27,6 +28,9 @@ export function isRegistrationOpen(event: EventSummary, now: number): boolean {
   if (event.status !== 'PUBLISHED' || now <= 0) return false;
   const open = event.registrationOpenAt ? new Date(event.registrationOpenAt).getTime() <= now : true;
   const close = event.registrationCloseAt ? new Date(event.registrationCloseAt).getTime() >= now : true;
+  const capacity = event.capacity ?? null;
+  const full = capacity !== null && (event.registeredCount ?? 0) >= capacity;
+  if (full) return false;
   return open && close;
 }
 
@@ -65,6 +69,7 @@ export function EventCard({
   const seatsLeft = capacity !== null ? Math.max(capacity - registered, 0) : null;
   const dateParts = eventDateParts(event.startAt);
   const hostLabel = event.department?.name ?? 'KYAU Events';
+  const hasCover = Boolean(event.coverMediaId);
 
   return (
     <PressableScale
@@ -79,13 +84,28 @@ export function EventCard({
         end={{ x: 1, y: 1 }}
         style={styles.cover}
       >
-        <LinearGradient
-          colors={['rgba(255,255,255,0.12)', 'rgba(4,12,8,0.38)']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
-        <Image source={LOGO} style={styles.watermark} resizeMode="contain" />
+        {hasCover ? (
+          <>
+            <MediaImage mediaId={event.coverMediaId} />
+            <LinearGradient
+              colors={['rgba(4,12,8,0.08)', 'rgba(4,12,8,0.32)', 'rgba(4,12,8,0.72)']}
+              locations={[0, 0.45, 1]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 0.4, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+          </>
+        ) : (
+          <>
+            <LinearGradient
+              colors={['rgba(255,255,255,0.12)', 'rgba(4,12,8,0.38)']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <Image source={LOGO} style={styles.watermark} resizeMode="contain" />
+          </>
+        )}
         <View style={styles.coverTopRow}>
           <View style={styles.categoryPill}>
             <Text style={styles.categoryText} numberOfLines={1}>
@@ -95,7 +115,11 @@ export function EventCard({
           <View style={styles.statusPill}>
             <View style={[styles.statusDot, { backgroundColor: open ? '#6FF2A6' : '#E6B3A8' }]} />
             <Text style={styles.statusText}>
-              {open ? 'Registration open' : titleCase(event.status)}
+              {open
+                ? 'Registration open'
+                : seatsLeft === 0 && event.status === 'PUBLISHED'
+                  ? 'Full'
+                  : titleCase(event.status)}
             </Text>
           </View>
         </View>
@@ -142,8 +166,14 @@ export function EventCard({
           {event.requiresApproval ? (
             <Badge label="Approval required" tone="quiet" dot={false} />
           ) : null}
+          {event.certificateConfig?.enabled ? (
+            <Badge label="Certificate" tone="brand" dot={false} />
+          ) : null}
           {seatsLeft !== null ? (
-            <Badge label={`${seatsLeft} seats left`} tone="brand" />
+            <Badge
+              label={seatsLeft === 0 ? 'Full' : `${seatsLeft} seats left`}
+              tone={seatsLeft === 0 ? 'accent' : 'brand'}
+            />
           ) : null}
         </View>
 

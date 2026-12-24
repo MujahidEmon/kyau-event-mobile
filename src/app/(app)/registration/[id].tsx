@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-import { certificatesApi, feedbackApi, paymentsApi, registrationsApi } from '@/api/endpoints';
+import { certificatesApi, feedbackApi, paymentsApi, registrationsApi, ticketsApi } from '@/api/endpoints';
 import { describeError } from '@/api/errors';
 import { useAuth } from '@/auth/context';
 import { Badge } from '@/components/ui/Badge';
@@ -22,8 +22,14 @@ import {
 import { colors, fonts, radii, spacing } from '@/theme';
 import { formatCurrency, formatDateTime, statusTone, titleCase } from '@/lib/format';
 import { newIdempotencyKey } from '@/lib/idempotency';
+import {
+  buildPaymentPayload,
+  isValidTransactionId,
+  paymentNoteText,
+  resolvePaymentMethod,
+} from '@/lib/payment';
 import { useNow } from '@/hooks/use-now';
-import { saveAndSharePdf } from '@/lib/download';
+import { previewHtml, saveAndSharePdf } from '@/lib/download';
 import type { PaymentConfigSummary, PaymentSubmission, RegistrationSummary } from '@/types/api';
 
 const TERMINAL_STATUSES = ['CANCELLED', 'REJECTED', 'WITHDRAWN'];
@@ -76,10 +82,8 @@ function PaymentHistory({
               tone={statusTone(submission.status)}
             />
           </View>
-          {submission.paymentInfo || submission.note || submission.reference ? (
-            <Text style={styles.historyNote}>
-              {submission.paymentInfo ?? submission.note ?? submission.reference}
-            </Text>
+          {paymentNoteText(submission) ? (
+            <Text style={styles.historyNote}>{paymentNoteText(submission)}</Text>
           ) : null}
           <Text style={styles.historyMeta}>
             {formatDateTime(submission.submittedAt ?? submission.createdAt)}
@@ -102,7 +106,8 @@ function PaymentResubmitCard({
 }) {
   const toast = useToast();
   const [payment, setPayment] = useState<PaymentDraftState>(() => ({
-    method: config.methods?.find((m) => m.isEnabled !== false)?.method ?? 'BKASH',
+    method: resolvePaymentMethod(config),
+    reference: '',
     paymentInfo: '',
     proof: null,
   }));
@@ -121,7 +126,9 @@ function PaymentResubmitCard({
   const submit = async () => {
     const nextErrors: PaymentFormErrors = {};
     if (!payment.method) nextErrors.method = 'Choose a payment method.';
-    if (!payment.paymentInfo.trim()) nextErrors.info = 'Enter your payment information.';
+    if (!isValidTransactionId(payment.reference)) {
+      nextErrors.reference = 'Enter the transaction ID from your payment (at least 4 letters or digits).';
+    }
     if (config.proofRequired && !payment.proof) nextErrors.proof = 'Upload the payment proof.';
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0 || deadlinePassed) return;
@@ -130,12 +137,7 @@ function PaymentResubmitCard({
     try {
       await paymentsApi.submit(
         registration.id,
-        {
-          method: payment.method,
-          amount: Number(config.feeAmount),
-          paymentInfo: payment.paymentInfo.trim(),
-          ...(payment.proof?.mediaId ? { proofMediaId: payment.proof.mediaId } : {}),
-        },
+        buildPaymentPayload(payment, config.feeAmount),
         paymentKey,
       );
       toast.ok('Payment submitted. Waiting for verification.');
@@ -184,9 +186,11 @@ export default function RegistrationDetailScreen() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
-  const { me, can } = useAuth();
-  const now = useNow();
+  const { me, can, canForEvent } = useAuth();
   const [downloadingCert, setDownloadingCert] = useState(false);
+  const [sendingTicket, setSendingTicket] = useState(false);
+  const [previewingTicket, setPreviewingTicket] = useState(false);
+  const [reissuingTicket, setReissuingTicket] = useState(false);
 
   const registrationQuery = useQuery({
     queryKey: ['registration', registrationId],
@@ -240,6 +244,13 @@ export default function RegistrationDetailScreen() {
     retry: false,
   });
 
+  const historyQuery = useQuery({
+    queryKey: ['registration-history', registrationId],
+    queryFn: () => registrationsApi.statusHistory(String(registrationId), { limit: 50 }),
+    enabled: Boolean(registrationId),
+    retry: false,
+  });
+
   if (registrationQuery.isLoading) {
     return (
       <Screen>
@@ -269,15 +280,10 @@ export default function RegistrationDetailScreen() {
     isOwner &&
     Boolean(config?.isPaid) &&
     activeRegistration &&
+    ['PENDING', 'APPROVED', 'CONFIRMED'].includes(registration.status) &&
     ['UNPAID', 'RESUBMISSION_REQUIRED', 'REJECTED'].includes(paymentStatus);
   const paymentPending =
     paymentStatus === 'SUBMITTED' || paymentStatus === 'UNDER_REVIEW';
-  const canCancel =
-    isOwner &&
-    now > 0 &&
-    !TERMINAL_STATUSES.includes(registration.status) &&
-    registration.status !== 'COMPLETED' &&
-    (!event?.startAt || new Date(event.startAt).getTime() > now);
   const certificate = certificateQuery.data ?? null;
   const feedbackForm = feedbackFormQuery.data;
   const feedbackOpen = Boolean(
@@ -315,22 +321,64 @@ export default function RegistrationDetailScreen() {
     }
   };
 
-  const confirmCancel = async () => {
+  const resendTicketEmail = async () => {
+    if (sendingTicket) return;
+    setSendingTicket(true);
+    try {
+      const result = await ticketsApi.sendEmail(registration.id);
+      if (!result.queued) {
+        toast.error(result.lastError ?? 'Ticket email could not be queued.');
+      } else if (result.providerConfigured === false) {
+        toast.warn('Ticket queued, but no email provider is configured on the server.');
+      } else if (result.status === 'SENT') {
+        toast.ok('Ticket email sent.');
+      } else {
+        toast.ok('Ticket email queued for delivery.');
+      }
+    } catch (error) {
+      toast.error(describeError(error, 'Could not send the ticket email.'));
+    } finally {
+      setSendingTicket(false);
+    }
+  };
+
+  const previewTicketEmail = async () => {
+    if (previewingTicket) return;
+    setPreviewingTicket(true);
+    try {
+      const preview = await ticketsApi.previewEmail(registration.id);
+      if (!preview?.html) {
+        toast.error('No email preview is available.');
+        return;
+      }
+      await previewHtml(preview.html, 'ticket-email.html');
+    } catch (error) {
+      toast.error(describeError(error, 'Could not load the ticket email preview.'));
+    } finally {
+      setPreviewingTicket(false);
+    }
+  };
+
+  const reissueTicket = async (ticketId: string) => {
+    if (reissuingTicket) return;
     const confirmed = await confirm({
-      title: 'Cancel registration',
-      message: 'Are you sure you want to cancel this registration?',
-      confirmLabel: 'Cancel registration',
-      cancelLabel: 'Keep registration',
+      title: 'Reissue ticket',
+      message: 'Reissue the ticket? The previous QR code will stop working.',
+      confirmLabel: 'Reissue ticket',
       danger: true,
-      icon: 'close-circle-outline',
+      icon: 'refresh-outline',
     });
     if (!confirmed) return;
+    setReissuingTicket(true);
     try {
-      await registrationsApi.cancel(registration.id);
-      toast.ok('Registration cancelled.');
-      invalidateAll();
+      await ticketsApi.reissue(ticketId);
+      toast.ok('Ticket reissued. The previous QR no longer checks in.');
+      await registrationQuery.refetch();
+      void queryClient.invalidateQueries({ queryKey: ['ticket', registration.id] });
     } catch (error) {
-      toast.error(describeError(error, 'Could not cancel registration.'));
+      toast.error(describeError(error, 'Could not reissue the ticket.'));
+    } finally {
+      setReissuingTicket(false);
     }
   };
 
@@ -340,9 +388,6 @@ export default function RegistrationDetailScreen() {
         <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle}>Registration</Text>
-          <Text style={styles.topSub}>
-            Ref #{registration.id.slice(0, 8).toUpperCase()}
-          </Text>
         </View>
       </View>
 
@@ -423,25 +468,105 @@ export default function RegistrationDetailScreen() {
 
       <PaymentHistory submissions={submissions} />
 
-      {isOwner && registration.status === 'CONFIRMED' ? (
+      <Card style={styles.card}>
+        <Text style={styles.cardHeading}>Status history</Text>
+        {historyQuery.isLoading ? (
+          <Text style={styles.cardSub}>Loading history…</Text>
+        ) : !historyQuery.data?.data?.length ? (
+          <Text style={styles.cardSub}>No status changes recorded yet.</Text>
+        ) : (
+          historyQuery.data.data.map((entry: any, index: number, rows: any[]) => (
+            <View
+              key={entry.id}
+              style={[styles.historyRow, index === rows.length - 1 && { borderBottomWidth: 0 }]}
+            >
+              <View style={styles.historyDot} />
+              <View style={styles.historyCopy}>
+                <Text style={styles.historyTitle}>
+                  {entry.fromStatus
+                    ? `${titleCase(entry.fromStatus)} → ${titleCase(entry.toStatus)}`
+                    : titleCase(entry.toStatus)}
+                </Text>
+                {entry.reason ? <Text style={styles.historyReason}>{entry.reason}</Text> : null}
+                <Text style={styles.statusHistoryMeta}>
+                  {formatDateTime(entry.createdAt)}
+                  {entry.actor?.fullName ? ` · ${entry.actor.fullName}` : ''}
+                </Text>
+              </View>
+            </View>
+          ))
+        )}
+      </Card>
+
+      {registration.status === 'CONFIRMED' &&
+      (isOwner || canForEvent('event:update', registration.eventId, event?.departmentId ?? null)) ? (
         <Card tone="brand" style={styles.card}>
           <View style={styles.ticketHeader}>
             <View style={styles.ticketIcon}>
               <Ionicons name="qr-code-outline" size={22} color={colors.brandStrong} />
             </View>
             <View style={styles.ticketText}>
-              <Text style={styles.ticketTitle}>Your ticket is ready</Text>
+              <Text style={styles.ticketTitle}>
+                {isOwner ? 'Your ticket is ready' : 'Ticket issued'}
+              </Text>
               <Text style={styles.ticketSub}>
-                Open your rotating QR code at the entrance for check-in.
+                {isOwner
+                  ? 'Open your QR code at the entrance for check-in. It matches the ticket email.'
+                  : 'Resend or preview the ticket email, or reissue the QR if needed.'}
               </Text>
             </View>
           </View>
-          <Button
-            label="Open ticket QR"
-            icon="qr-code-outline"
-            fullWidth
-            onPress={() => router.push('/tickets')}
-          />
+          {isOwner ? (
+            <Button
+              label="Open ticket QR"
+              icon="qr-code-outline"
+              fullWidth
+              onPress={() => router.push('/tickets')}
+            />
+          ) : null}
+          <View style={styles.ticketActions}>
+            <Button
+              label={sendingTicket ? 'Sending…' : 'Email ticket'}
+              icon="mail-outline"
+              variant="secondary"
+              size="sm"
+              loading={sendingTicket}
+              disabled={sendingTicket}
+              style={styles.ticketAction}
+              onPress={() => void resendTicketEmail()}
+            />
+            <Button
+              label={previewingTicket ? 'Loading…' : 'Preview email'}
+              icon="eye-outline"
+              variant="secondary"
+              size="sm"
+              loading={previewingTicket}
+              disabled={previewingTicket}
+              style={styles.ticketAction}
+              onPress={() => void previewTicketEmail()}
+            />
+          </View>
+          {(() => {
+            const activeTicket = (registration.tickets ?? []).find(
+              (ticket) => ticket.status === 'ACTIVE',
+            );
+            const canReissue =
+              Boolean(activeTicket?.id) &&
+              canForEvent('event:update', registration.eventId, event?.departmentId ?? null);
+            if (!canReissue) return null;
+            return (
+              <Button
+                label={reissuingTicket ? 'Reissuing…' : 'Reissue ticket QR'}
+                icon="refresh-outline"
+                variant="secondary"
+                size="sm"
+                loading={reissuingTicket}
+                disabled={reissuingTicket}
+                fullWidth
+                onPress={() => void reissueTicket(String(activeTicket?.id))}
+              />
+            );
+          })()}
         </Card>
       ) : null}
 
@@ -470,13 +595,14 @@ export default function RegistrationDetailScreen() {
               onPress={() => void downloadCertificate()}
             />
           </Card>
-        ) : certificateQuery.isError ? (
+        ) : certificateQuery.isError && event?.certificateConfig?.enabled ? (
           <Card tone="surface2" style={styles.certPendingCard}>
             <Ionicons name="ribbon-outline" size={20} color={colors.ink3} />
             <View style={styles.certPendingText}>
-              <Text style={styles.certPendingTitle}>Certificate not issued yet</Text>
+              <Text style={styles.certPendingTitle}>Certificate pending</Text>
               <Text style={styles.certPendingSub}>
-                Your certificate will appear here once the organizer issues it.
+                Attend and check in at the event. Your PDF certificate will appear here and be
+                emailed to you after the organizer sends certificates.
               </Text>
             </View>
           </Card>
@@ -520,15 +646,6 @@ export default function RegistrationDetailScreen() {
         </Card>
       ) : null}
 
-      {canCancel ? (
-        <Button
-          label="Cancel registration"
-          variant="danger"
-          icon="close-circle-outline"
-          fullWidth
-          onPress={() => void confirmCancel()}
-        />
-      ) : null}
     </Screen>
   );
 }
@@ -560,6 +677,27 @@ const styles = StyleSheet.create({
     color: colors.brandStrong,
   },
   cardSub: { fontSize: 12, lineHeight: 18, color: colors.ink3 },
+  ticketActions: { flexDirection: 'row', gap: spacing.sm },
+  ticketAction: { flex: 1 },
+  historyRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    paddingVertical: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.line,
+  },
+  historyDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.brand,
+    marginTop: 5,
+  },
+  historyCopy: { flex: 1, minWidth: 0, gap: 2 },
+  historyTitle: { fontSize: 12.5, fontWeight: '700', color: colors.ink },
+  historyReason: { fontSize: 12, lineHeight: 17, color: colors.ink2 },
+  statusHistoryMeta: { fontSize: 10.5, color: colors.ink4 },
   eventTitle: {
     fontFamily: fonts.bold,
     fontSize: 19,

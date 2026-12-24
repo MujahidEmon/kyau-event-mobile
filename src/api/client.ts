@@ -190,7 +190,13 @@ export function unwrapList<T>(
 
 export async function uploadMedia(
   file: { uri: string; name: string; type: string },
-  purpose: 'EVENT_COVER' | 'PAYMENT_PROOF' | 'REGISTRATION_DOCUMENT' | 'SPEAKER_PHOTO' | 'OTHER',
+  purpose:
+    | 'EVENT_COVER'
+    | 'PAYMENT_PROOF'
+    | 'REGISTRATION_DOCUMENT'
+    | 'SPEAKER_PHOTO'
+    | 'PROFILE_PHOTO'
+    | 'OTHER',
 ): Promise<MediaAsset> {
   const form = new FormData();
   form.append('purpose', purpose);
@@ -204,4 +210,27 @@ export async function uploadMedia(
     timeout: 60000,
   });
   return response.data.data;
+}
+
+/** Where the native image loader reads a private file, and the key it is cached under. */
+export function mediaSource(mediaId: string) {
+  const token = tokenStore.getAccessToken();
+  return {
+    uri: `${activeBaseUrl}/media/${mediaId}/content`,
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    cacheKey: `kyau-media-${mediaId}`,
+  };
+}
+
+/**
+ * After a failed image load: check the file through the API client, which renews
+ * an expired session. Returns a fresh source, or null when it cannot be read.
+ */
+export async function renewMediaSource(mediaId: string) {
+  try {
+    await api.head(`/media/${mediaId}/content`);
+    return mediaSource(mediaId);
+  } catch {
+    return null;
+  }
 }

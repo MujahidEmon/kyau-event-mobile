@@ -3,7 +3,6 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, { FadeInDown } from 'react-native-reanimated';
 import { eventsApi } from '@/api/endpoints';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -60,9 +59,7 @@ export default function MyRolesScreen() {
     >
       <View style={styles.pageHeader}>
         <View style={styles.headerText}>
-          <Text style={styles.eyebrow}>YOUR DUTIES</Text>
           <Text style={styles.pageTitle}>My event roles</Text>
-          <Text style={styles.pageSub}>Roles and responsibilities assigned to you</Text>
         </View>
         <Badge label={`${assignments.length}`} tone="brand" dot={false} />
       </View>
@@ -165,10 +162,7 @@ export default function MyRolesScreen() {
             }
 
             return (
-              <Animated.View
-                key={assignment.id}
-                entering={FadeInDown.delay(Math.min(index * 55, 280)).duration(320)}
-              >
+              <View key={assignment.id}>
                 <Card style={styles.card}>
                   <View style={styles.cardTop}>
                     <View style={styles.cardIcon}>
@@ -224,7 +218,7 @@ export default function MyRolesScreen() {
                     </Text>
                   )}
                 </Card>
-              </Animated.View>
+              </View>
             );
           })}
         </View>

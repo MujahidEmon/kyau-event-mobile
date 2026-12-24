@@ -206,17 +206,46 @@ export function SkeletonEventCards({ count = 3 }: { count?: number }) {
     <SkeletonGroup style={styles.eventList}>
       {Array.from({ length: count }).map((_, index) => (
         <View key={index} style={styles.eventCard}>
-          <SkeletonBlock height={92} radius={16} deep />
+          <SkeletonBlock height={158} radius={radii.xl} deep />
           <View style={styles.eventBody}>
-            <SkeletonBlock height={15} width="72%" radius={6} />
-            <SkeletonText lines={2} widths={['100%', '62%']} lineHeight={10} gap={6} />
+            <SkeletonBlock height={17} width="78%" radius={6} />
+            <SkeletonText lines={2} widths={['100%', '58%']} lineHeight={10} gap={6} />
+            <SkeletonBlock height={10} width="64%" radius={5} />
+            <SkeletonBlock height={10} width="46%" radius={5} />
             <View style={styles.pillRow}>
-              <SkeletonBlock width={70} height={20} radius={10} />
-              <SkeletonBlock width={56} height={20} radius={10} />
+              <SkeletonBlock width={64} height={22} radius={11} />
+              <SkeletonBlock width={90} height={22} radius={11} />
+            </View>
+            <View style={styles.eventFooter}>
+              <SkeletonBlock width={72} height={26} radius={13} />
+              <SkeletonBlock width={104} height={36} radius={12} />
             </View>
           </View>
         </View>
       ))}
+    </SkeletonGroup>
+  );
+}
+
+export function SkeletonChips({ count = 4 }: { count?: number }) {
+  return (
+    <SkeletonGroup style={styles.chipRow}>
+      {Array.from({ length: count }).map((_, index) => (
+        <SkeletonBlock
+          key={index}
+          width={index === 0 ? 54 : 70 + index * 6}
+          height={36}
+          radius={18}
+        />
+      ))}
+    </SkeletonGroup>
+  );
+}
+
+export function SkeletonHeroCard({ height = 220 }: { height?: number }) {
+  return (
+    <SkeletonGroup>
+      <SkeletonBlock height={height} radius={radii.xxl} deep />
     </SkeletonGroup>
   );
 }
@@ -328,17 +357,31 @@ export function SkeletonQrPanel() {
 export function SkeletonDashboard() {
   return (
     <SkeletonGroup style={styles.stack}>
-      <View style={styles.row}>
-        <SkeletonBlock width={44} height={44} radius={14} />
-        <View style={styles.rowBody}>
-          <SkeletonBlock height={18} width="44%" radius={7} />
-          <SkeletonBlock height={10} width="30%" radius={5} />
+      <View style={styles.topRow}>
+        <View style={styles.topText}>
+          <SkeletonBlock height={9} width={82} radius={4} />
+          <SkeletonBlock height={22} width="44%" radius={7} />
+          <SkeletonBlock height={10} width="64%" radius={5} />
         </View>
-        <SkeletonBlock width={42} height={42} radius={14} />
+        <SkeletonBlock width={42} height={42} radius={21} />
+        <SkeletonBlock width={42} height={42} radius={21} />
+      </View>
+      <SkeletonBlock height={196} radius={radii.xxl} deep />
+      <View style={styles.headingBlock}>
+        <SkeletonBlock height={9} width={72} radius={4} />
+        <SkeletonBlock height={18} width="40%" radius={6} />
       </View>
       <SkeletonStatGrid count={4} />
-      <SkeletonBlock height={42} radius={14} />
-      <SkeletonEventCards count={2} />
+      <View style={styles.headingBlock}>
+        <SkeletonBlock height={9} width={78} radius={4} />
+        <SkeletonBlock height={18} width="36%" radius={6} />
+      </View>
+      <SkeletonStatGrid count={4} />
+      <View style={styles.headingBlock}>
+        <SkeletonBlock height={9} width={70} radius={4} />
+        <SkeletonBlock height={18} width="34%" radius={6} />
+      </View>
+      <SkeletonList rows={2} />
     </SkeletonGroup>
   );
 }
@@ -390,14 +433,22 @@ const styles = StyleSheet.create({
   eventList: { gap: spacing.lg },
   eventCard: {
     backgroundColor: glass.surface,
-    borderRadius: radii.lg,
-    padding: spacing.md,
-    gap: spacing.md,
+    borderRadius: radii.xxl,
+    padding: 8,
+    gap: spacing.sm,
     borderWidth: 1,
     borderColor: glass.border,
   },
-  eventBody: { gap: spacing.sm, paddingHorizontal: spacing.xs },
+  eventBody: { gap: 8, paddingHorizontal: 6, paddingBottom: 6 },
+  eventFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 2,
+  },
   pillRow: { flexDirection: 'row', gap: spacing.sm, marginTop: 2 },
+  chipRow: { flexDirection: 'row', gap: spacing.sm },
+  headingBlock: { gap: 6 },
   heroCard: {
     backgroundColor: glass.surface,
     borderRadius: radii.lg,

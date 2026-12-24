@@ -8,7 +8,7 @@ import {
   type TextInputProps,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, fonts, glass, radii, spacing } from '@/theme';
+import { colors, fonts, radii, spacing } from '@/theme';
 
 interface TextFieldProps extends TextInputProps {
   label?: string;
@@ -16,6 +16,7 @@ interface TextFieldProps extends TextInputProps {
   hint?: string;
   icon?: keyof typeof Ionicons.glyphMap;
   right?: ReactNode;
+  required?: boolean;
 }
 
 export function TextField({
@@ -24,6 +25,7 @@ export function TextField({
   hint,
   icon,
   right,
+  required = false,
   secureTextEntry,
   multiline,
   ...inputProps
@@ -33,7 +35,12 @@ export function TextField({
 
   return (
     <View style={styles.wrap}>
-      {label ? <Text style={styles.label}>{label}</Text> : null}
+      {label ? (
+        <Text style={styles.label}>
+          {label}
+          {required ? <Text style={styles.required}> *</Text> : null}
+        </Text>
+      ) : null}
       <View
         style={[
           styles.inputWrap,
@@ -88,48 +95,50 @@ export function TextField({
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 6 },
+  wrap: { gap: 7 },
   label: {
     fontFamily: fonts.bold,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: '700',
-    color: colors.ink2,
+    color: colors.ink,
   },
+  required: { color: colors.accentStrong },
   inputWrap: {
-    minHeight: 50,
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     paddingHorizontal: spacing.md,
     borderRadius: radii.lg,
-    backgroundColor: glass.surface,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: glass.border,
+    borderColor: colors.line2,
   },
   inputWrapMultiline: {
     alignItems: 'flex-start',
-    minHeight: 96,
+    minHeight: 108,
     paddingVertical: 4,
   },
   inputWrapFocused: {
     borderColor: colors.brand,
-    backgroundColor: glass.surfaceStrong,
+    backgroundColor: '#FFFFFF',
   },
   inputWrapError: { borderColor: colors.badInk },
-  multilineIcon: { marginTop: 12 },
+  multilineIcon: { marginTop: 13 },
   input: {
     flex: 1,
     minWidth: 0,
     paddingVertical: 10,
     fontFamily: fonts.regular,
-    fontSize: 14,
+    fontSize: 14.5,
     color: colors.ink,
   },
   inputMultiline: {
-    minHeight: 88,
+    minHeight: 98,
     textAlignVertical: 'top',
-    paddingTop: 10,
+    paddingTop: 12,
+    lineHeight: 21,
   },
   error: { fontSize: 11.5, color: colors.badInk },
-  hint: { fontSize: 11.5, color: colors.ink3 },
+  hint: { fontSize: 11.5, lineHeight: 16, color: colors.ink3 },
 });

@@ -8,18 +8,21 @@ import { TextField } from '@/components/ui/TextField';
 import { useToast } from '@/components/ui/Toast';
 import { colors, fonts, radii, spacing } from '@/theme';
 import { formatCurrency, formatDateTime } from '@/lib/format';
+import { paymentMethodOptions } from '@/lib/payment';
 import { pickImageFile } from '@/lib/pickers';
 import type { UploadedFileRef } from '@/lib/registration-fields';
 import type { PaymentConfigSummary } from '@/types/api';
 
 export interface PaymentDraftState {
   method: string;
+  reference: string;
   paymentInfo: string;
   proof: UploadedFileRef | null;
 }
 
 export interface PaymentFormErrors {
   method?: string;
+  reference?: string;
   info?: string;
   proof?: string;
 }
@@ -41,8 +44,6 @@ export const PAYMENT_METHOD_LABELS: Record<string, string> = {
 };
 const METHOD_LABELS = PAYMENT_METHOD_LABELS;
 
-const DEFAULT_METHODS = ['BKASH', 'NAGAD', 'ROCKET', 'OTHER_MFS', 'BANK'];
-
 export function PaymentForm({
   config,
   value,
@@ -54,13 +55,10 @@ export function PaymentForm({
   const [uploading, setUploading] = useState(false);
 
   const configuredMethods = (config.methods ?? []).filter((method) => method.isEnabled !== false);
-  const methodOptions =
-    configuredMethods.length > 0
-      ? configuredMethods.map((method) => ({
-          value: method.method,
-          label: METHOD_LABELS[method.method] ?? method.method,
-        }))
-      : DEFAULT_METHODS.map((method) => ({ value: method, label: METHOD_LABELS[method] ?? method }));
+  const methodOptions = paymentMethodOptions(config).map((method) => ({
+    value: method,
+    label: METHOD_LABELS[method] ?? method,
+  }));
 
   const selectedAccount = configuredMethods.find((method) => method.method === value.method);
 
@@ -148,13 +146,27 @@ export function PaymentForm({
       ) : null}
 
       <TextField
-        label="Payment information *"
-        placeholder="Example: Sent BDT 200 via bKash from 017XXXXXXXX, TrxID 8N7A2BXYZ"
+        label="Transaction ID (TrxID)"
+        required
+        placeholder="e.g. 8N7A2BXYZ"
+        value={value.reference}
+        onChangeText={(text) => onChange({ ...value, reference: text })}
+        autoCapitalize="characters"
+        autoCorrect={false}
+        maxLength={80}
+        error={errors.reference}
+        hint="Copy it from your payment confirmation. Each transaction ID can be used only once."
+      />
+
+      <TextField
+        label="Payment note (optional)"
+        placeholder="Example: Sent from 017XXXXXXXX"
         value={value.paymentInfo}
         onChangeText={(text) => onChange({ ...value, paymentInfo: text })}
         multiline
+        maxLength={1900}
         error={errors.info}
-        hint="Include sender number, amount and transaction ID (TXID) so the verifier can match your payment."
+        hint="Add the sender number or anything else that helps the organizer match your payment."
       />
 
       <View style={styles.proofSection}>

@@ -1,9 +1,10 @@
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Redirect, Stack } from 'expo-router';
 import { useAuth } from '@/auth/context';
 import { Button } from '@/components/ui/Button';
 import { ErrorState, LoadingState } from '@/components/ui/States';
+import { OfflineTickets } from '@/components/student/OfflineTickets';
 import { PushBridge } from '@/notifications/push-bridge';
 import { AppChrome } from '@/components/navigation/AppChrome';
 import { colors, spacing } from '@/theme';
@@ -26,12 +27,15 @@ export default function AppLayout() {
   if (status === 'unavailable') {
     return (
       <SafeAreaView style={styles.unavailableRoot}>
-        <ErrorState
-          title="Cannot reach the server"
-          message={bootError ?? 'Check your connection and try again.'}
-          onRetry={() => void reconnect()}
-        />
-        <Button label="Sign out" variant="ghost" onPress={() => void signOut()} />
+        <ScrollView contentContainerStyle={styles.unavailableContent}>
+          <ErrorState
+            title="Cannot reach the server"
+            message={bootError ?? 'Check your connection and try again.'}
+            onRetry={() => void reconnect()}
+          />
+          <OfflineTickets />
+          <Button label="Sign out" variant="ghost" onPress={() => void signOut()} />
+        </ScrollView>
       </SafeAreaView>
     );
   }
@@ -43,8 +47,10 @@ export default function AppLayout() {
         <Stack
           screenOptions={{
             headerShown: false,
-            contentStyle: { backgroundColor: colors.canvas },
+            contentStyle: { backgroundColor: 'transparent' },
             animation: 'slide_from_right',
+            animationDuration: 240,
+            freezeOnBlur: true,
           }}
         />
       </AppChrome>
@@ -58,12 +64,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.canvas,
   },
-  unavailableRoot: {
-    flex: 1,
+  unavailableRoot: { flex: 1, backgroundColor: colors.canvas },
+  unavailableContent: {
+    flexGrow: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: spacing.xl,
-    backgroundColor: colors.canvas,
     gap: spacing.md,
   },
 });

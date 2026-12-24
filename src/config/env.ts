@@ -1,20 +1,88 @@
 import { Platform } from 'react-native';
+import Constants from 'expo-constants';
 
 const trimTrailingSlash = (value: string) => value.trim().replace(/\/+$/, '');
 
+const DEV_API_PORT = process.env.EXPO_PUBLIC_API_PORT?.trim() || '4000';
+const DEV_API_FALLBACK_PORT = process.env.EXPO_PUBLIC_API_FALLBACK_PORT?.trim() || '4002';
+
+function readExpoHostUri(): string | null {
+  const constants = Constants as unknown as {
+    expoConfig?: { hostUri?: string };
+    expoGoConfig?: { debuggerHost?: string };
+    manifest2?: { extra?: { expoClient?: { hostUri?: string } } };
+    manifest?: { debuggerHost?: string; hostUri?: string };
+  };
+  const candidates = [
+    constants.expoConfig?.hostUri,
+    constants.expoGoConfig?.debuggerHost,
+    constants.manifest2?.extra?.expoClient?.hostUri,
+    constants.manifest?.debuggerHost,
+    constants.manifest?.hostUri,
+  ];
+  for (const value of candidates) {
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  return null;
+}
+
+function extractHost(hostUri: string): string | null {
+  const withoutProtocol = hostUri.replace(/^[a-z]+:\/\//i, '');
+  const authority = withoutProtocol.split('/')[0] ?? '';
+  if (!authority) return null;
+  if (authority.startsWith('[')) {
+    const end = authority.indexOf(']');
+    return end > 0 ? authority.slice(0, end + 1) : null;
+  }
+  return authority.split(':')[0] || null;
+}
+
+function resolveDevHost(): string {
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined' && window.location?.hostname) {
+      return window.location.hostname;
+    }
+    return 'localhost';
+  }
+
+  const hostUri = readExpoHostUri();
+  const host = hostUri ? extractHost(hostUri) : null;
+  if (
+    host &&
+    host !== 'localhost' &&
+    host !== '127.0.0.1' &&
+    !host.endsWith('.exp.direct') &&
+    !host.endsWith('.expo.dev')
+  ) {
+    return host;
+  }
+
+  if (Platform.OS === 'android') return '10.0.2.2';
+  return 'localhost';
+}
+
 const defaultDevUrl =
-  Platform.OS === 'android' ? 'http://10.0.2.2:4002/api/v1' : 'http://localhost:4002/api/v1';
+  Platform.OS === 'android'
+    ? `http://10.0.2.2:${DEV_API_PORT}/api/v1`
+    : `http://localhost:${DEV_API_PORT}/api/v1`;
 
 const configuredUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
 const configuredFallback = process.env.EXPO_PUBLIC_API_URL_FALLBACK?.trim();
 
-export const API_URL_CONFIGURED = Boolean(configuredUrl);
+const devHost = __DEV__ ? resolveDevHost() : null;
+const devUrl = devHost ? `http://${devHost}:${DEV_API_PORT}/api/v1` : null;
+const devFallbackUrl = devHost
+  ? `http://${devHost}:${DEV_API_FALLBACK_PORT}/api/v1`
+  : null;
 
-export const API_BASE_URL = trimTrailingSlash(configuredUrl || defaultDevUrl);
+export const API_URL_CONFIGURED = Boolean(devUrl || configuredUrl);
 
+export const API_BASE_URL = trimTrailingSlash(devUrl || configuredUrl || defaultDevUrl);
+
+const fallbackCandidate = devFallbackUrl || configuredFallback;
 export const API_FALLBACK_URL =
-  configuredFallback && trimTrailingSlash(configuredFallback) !== API_BASE_URL
-    ? trimTrailingSlash(configuredFallback)
+  fallbackCandidate && trimTrailingSlash(fallbackCandidate) !== API_BASE_URL
+    ? trimTrailingSlash(fallbackCandidate)
     : null;
 
 export const EAS_PROJECT_ID =

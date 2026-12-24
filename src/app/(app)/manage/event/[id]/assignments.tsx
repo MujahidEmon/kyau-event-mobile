@@ -1,5 +1,11 @@
 import { useDeferredValue, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,6 +16,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
+import { GlassModal } from '@/components/ui/GlassModal';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen } from '@/components/ui/Screen';
 import {
@@ -20,7 +27,7 @@ import {
 import { SkeletonList } from '@/components/ui/Skeleton';
 import { TextField } from '@/components/ui/TextField';
 import { useToast } from '@/components/ui/Toast';
-import { colors, fonts, glass, radii, spacing } from '@/theme';
+import { colors, fonts, radii, spacing } from '@/theme';
 import { initials, statusTone, titleCase } from '@/lib/format';
 
 const EDITABLE_STATUSES = [
@@ -120,7 +127,7 @@ const ROLE_GROUPS: {
   {
     key: 'special',
     label: 'Special duties',
-    hint: 'Certificates and food operations',
+    hint: 'Certificates and read-only event staff',
     roles: [
       {
         value: 'CERTIFICATE_MANAGER',
@@ -128,9 +135,9 @@ const ROLE_GROUPS: {
         hint: 'Issues and manages event certificates',
       },
       {
-        value: 'FOOD_MANAGER',
-        label: 'Food manager',
-        hint: 'Manages food operations for the event',
+        value: 'EVENT_STAFF',
+        label: 'Event staff',
+        hint: 'Read-only access to event, registrations, attendance and reports',
       },
     ],
   },
@@ -168,6 +175,7 @@ export default function EventAssignmentsScreen() {
   const toast = useToast();
   const confirm = useConfirm();
   const { canForEvent } = useAuth();
+  const { height } = useWindowDimensions();
 
   const [search, setSearch] = useState('');
   const deferredSearch = useDeferredValue(search);
@@ -175,6 +183,8 @@ export default function EventAssignmentsScreen() {
   const [selectedUser, setSelectedUser] = useState<AssignableUser | null>(null);
   const [assigning, setAssigning] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [roleListOpen, setRoleListOpen] = useState(false);
 
   const eventQuery = useQuery({
     queryKey: ['event', eventId],
@@ -205,7 +215,7 @@ export default function EventAssignmentsScreen() {
         limit: 30,
         ...(deferredSearch.trim() ? { q: deferredSearch.trim() } : {}),
       }),
-    enabled: Boolean(eventId) && eventQuery.isSuccess && canAssign && editable,
+    enabled: Boolean(eventId) && eventQuery.isSuccess && canAssign && editable && assignOpen,
     staleTime: 30_000,
   });
 
@@ -254,7 +264,10 @@ export default function EventAssignmentsScreen() {
           : `${selectedUser.fullName} assigned as ${roleLabelForValue(effectiveRole)}.`,
       );
       setSelectedUser(null);
+      setSelectedRole('');
       setSearch('');
+      setRoleListOpen(false);
+      setAssignOpen(false);
       invalidate();
     } catch (error) {
       toast.error(
@@ -290,6 +303,29 @@ export default function EventAssignmentsScreen() {
     } finally {
       setRemovingId(null);
     }
+  };
+
+  const openAssignModal = () => {
+    if (!canAssign || !editable) return;
+    setSelectedRole('');
+    setSelectedUser(null);
+    setSearch('');
+    setRoleListOpen(!volunteerOnly);
+    setAssignOpen(true);
+  };
+
+  const closeAssignModal = () => {
+    if (assigning) return;
+    setAssignOpen(false);
+    setSelectedUser(null);
+    setSelectedRole('');
+    setSearch('');
+    setRoleListOpen(false);
+  };
+
+  const chooseRole = (value: string) => {
+    setSelectedRole(value);
+    setRoleListOpen(false);
   };
 
   if (eventQuery.isLoading) {
@@ -345,40 +381,18 @@ export default function EventAssignmentsScreen() {
         <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle}>
-            {volunteerOnly ? 'Volunteer team' : 'Assign roles'}
-          </Text>
-          <Text style={styles.topSub} numberOfLines={1}>
-            {event.title}
+            {volunteerOnly ? 'Volunteer team' : 'Team roles'}
           </Text>
         </View>
         <Badge label={titleCase(event.status)} tone={statusTone(event.status)} />
       </View>
 
-      <Card tone="surface2" style={styles.chainCard}>
-        <View style={styles.chainIcon}>
-          <Ionicons
-            name={volunteerOnly ? 'people-outline' : 'git-network-outline'}
-            size={18}
-            color={colors.brandStrong}
-          />
-        </View>
-        <View style={styles.chainCopy}>
-          <Text style={styles.chainTitle}>
-            {volunteerOnly ? 'Volunteer Coordinator access' : 'Chain of command'}
-          </Text>
-          <Text style={styles.chainText}>
-            {volunteerOnly
-              ? 'You can add and remove volunteers for this event. Event organizers and department staff handle all other roles.'
-              : 'Event managers assign every role. The Event Organizer runs the team, the Volunteer Coordinator builds the volunteer team, and approvals stay with HOD and Super Admin.'}
-          </Text>
-        </View>
-      </Card>
-
       {!editable ? (
         <Card tone="surface2" style={styles.lockNote}>
           <Ionicons name="lock-closed-outline" size={18} color={colors.ink3} />
           <Text style={styles.lockText}>
-            Roles are locked for cancelled, completed, or archived events.
+            New role assignments are locked for cancelled, completed, or archived events; existing
+            assignments can still be removed.
           </Text>
         </Card>
       ) : null}
@@ -386,14 +400,23 @@ export default function EventAssignmentsScreen() {
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <View style={styles.sectionTitleWrap}>
-            <Text style={styles.sectionEyebrow}>
-              {volunteerOnly ? 'VOLUNTEER TEAM' : 'CURRENT TEAM'}
-            </Text>
             <Text style={styles.sectionTitle}>
               {volunteerOnly ? 'Volunteers' : 'Assigned roles'}
             </Text>
+            <Text style={styles.sectionSub}>
+              {visibleAssignments.length > 0
+                ? `${visibleAssignments.length} ${volunteerOnly ? 'volunteer' : 'role'}${visibleAssignments.length === 1 ? '' : 's'} assigned`
+                : 'No one assigned yet'}
+            </Text>
           </View>
-          <Badge label={`${visibleAssignments.length}`} tone="quiet" dot={false} />
+          {editable ? (
+            <Button
+              label={volunteerOnly ? 'Add volunteer' : 'Assign role'}
+              icon="person-add-outline"
+              size="sm"
+              onPress={openAssignModal}
+            />
+          ) : null}
         </View>
 
         {assignmentsQuery.isLoading ? (
@@ -408,13 +431,21 @@ export default function EventAssignmentsScreen() {
         ) : visibleAssignments.length === 0 ? (
           <Card>
             <EmptyState
-              icon={volunteerOnly ? 'people-outline' : 'people-outline'}
+              icon="people-outline"
               title={volunteerOnly ? 'No volunteers yet' : 'No roles assigned yet'}
               message={
                 volunteerOnly
-                  ? 'Add volunteers for this event using the form below.'
-                  : 'Assign organizers, operations staff, committee members and volunteers below.'
+                  ? 'Add a volunteer to help run this event.'
+                  : 'Assign organizers, operations staff, committee members and volunteers.'
               }
+              actionLabel={
+                editable
+                  ? volunteerOnly
+                    ? 'Add first volunteer'
+                    : 'Assign first role'
+                  : undefined
+              }
+              onAction={editable ? openAssignModal : undefined}
             />
           </Card>
         ) : (
@@ -463,22 +494,20 @@ export default function EventAssignmentsScreen() {
                         </Text>
                       ) : null}
                     </View>
-                    {editable ? (
-                      <PressableScale
-                        pressedScale={0.9}
-                        disabled={Boolean(removingId)}
-                        onPress={() => void removeAssignment(assignment)}
-                        style={styles.removeButton}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Remove ${label} from ${assignment.user?.fullName ?? 'user'}`}
-                      >
-                        <Ionicons
-                          name="trash-outline"
-                          size={17}
-                          color={colors.badInk}
-                        />
-                      </PressableScale>
-                    ) : null}
+                    <PressableScale
+                      pressedScale={0.9}
+                      disabled={Boolean(removingId)}
+                      onPress={() => void removeAssignment(assignment)}
+                      style={styles.removeButton}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${label} from ${assignment.user?.fullName ?? 'user'}`}
+                    >
+                      <Ionicons
+                        name="trash-outline"
+                        size={17}
+                        color={colors.badInk}
+                      />
+                    </PressableScale>
                   </View>
                 </View>
               );
@@ -487,224 +516,337 @@ export default function EventAssignmentsScreen() {
         )}
       </View>
 
-      {editable ? (
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <View style={styles.sectionTitleWrap}>
-              <Text style={styles.sectionEyebrow}>ADD TO TEAM</Text>
-              <Text style={styles.sectionTitle}>
-                {volunteerOnly ? 'Add a volunteer' : 'Assign a new role'}
-              </Text>
-            </View>
+      <GlassModal
+        visible={assignOpen}
+        onClose={closeAssignModal}
+        variant="sheet"
+        closeOnBackdrop={!assigning}
+      >
+        <View style={styles.modalHeader}>
+          <View style={styles.modalHeaderIcon}>
+            <Ionicons
+              name={volunteerOnly ? 'people-outline' : 'person-add-outline'}
+              size={19}
+              color={colors.brandStrong}
+            />
           </View>
+          <View style={styles.modalHeaderCopy}>
+            <Text style={styles.modalTitle}>
+              {volunteerOnly ? 'Add a volunteer' : 'Assign a role'}
+            </Text>
+            <Text style={styles.modalSub} numberOfLines={1}>
+              {event.title}
+            </Text>
+          </View>
+          <PressableScale
+            pressedScale={0.9}
+            onPress={closeAssignModal}
+            disabled={assigning}
+            style={styles.modalClose}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+          >
+            <Ionicons name="close" size={18} color={colors.ink2} />
+          </PressableScale>
+        </View>
 
-          <Card style={styles.formCard}>
+        <ScrollView
+          style={[styles.modalScroll, { maxHeight: Math.max(300, height * 0.58) }]}
+          contentContainerStyle={styles.modalBody}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.stepBlock}>
+            <Text style={styles.stepLabel}>1. Choose a role</Text>
             {volunteerOnly ? (
               <View style={styles.fixedRole}>
                 <View style={styles.fixedRoleIcon}>
                   <Ionicons name="people-outline" size={17} color={colors.brandStrong} />
                 </View>
                 <View style={styles.fixedRoleCopy}>
-                  <Text style={styles.fixedRoleTitle}>Role: Volunteer</Text>
+                  <Text style={styles.fixedRoleTitle}>Volunteer</Text>
                   <Text style={styles.fixedRoleSub}>
                     Volunteers help with event duties and assigned tasks.
                   </Text>
                 </View>
               </View>
-            ) : (
-              <View style={styles.field}>
-                <Text style={styles.fieldLabel}>1. Choose a role *</Text>
+            ) : selectedRole && !roleListOpen ? (
+              <View style={styles.selectedRoleCard}>
+                <View style={styles.selectedRoleIcon}>
+                  <Ionicons
+                    name="checkmark-circle"
+                    size={20}
+                    color={colors.brandStrong}
+                  />
+                </View>
+                <View style={styles.selectedRoleCopy}>
+                  <Text style={styles.selectedRoleTitle}>
+                    {selectedRoleOption?.label}
+                  </Text>
+                  <Text style={styles.selectedRoleHint}>
+                    {selectedRoleOption?.hint}
+                  </Text>
+                </View>
+                <PressableScale
+                  pressedScale={0.92}
+                  onPress={() => setRoleListOpen(true)}
+                  style={styles.changeButton}
+                  accessibilityRole="button"
+                  accessibilityLabel="Change role"
+                >
+                  <Text style={styles.changeButtonText}>Change</Text>
+                </PressableScale>
+              </View>
+            ) : !roleListOpen ? (
+              <PressableScale
+                pressedScale={0.99}
+                onPress={() => setRoleListOpen(true)}
+                style={styles.selectTrigger}
+                accessibilityRole="button"
+                accessibilityLabel="Choose a role"
+              >
+                <Ionicons name="briefcase-outline" size={18} color={colors.brandStrong} />
+                <Text style={styles.selectPlaceholder}>Choose a role for this person</Text>
+                <Ionicons name="chevron-down" size={17} color={colors.ink4} />
+              </PressableScale>
+            ) : null}
+
+            {!volunteerOnly && roleListOpen ? (
+              <View style={styles.rolePickerPanel}>
                 {ROLE_GROUPS.map((group) => (
                   <View key={group.key} style={styles.roleGroup}>
-                    <View style={styles.roleGroupHeader}>
-                      <Text style={styles.roleGroupTitle}>{group.label}</Text>
-                      <Text style={styles.roleGroupHint}>{group.hint}</Text>
-                    </View>
-                    <View style={styles.chipWrap}>
-                      {group.roles.map((option) => {
-                        const active = selectedRole === option.value;
-                        return (
-                          <PressableScale
-                            key={option.value}
-                            pressedScale={0.95}
-                            onPress={() => setSelectedRole(option.value)}
-                            style={[styles.roleChip, active && styles.roleChipActive]}
-                          >
+                    <Text style={styles.roleGroupTitle}>{group.label}</Text>
+                    <Text style={styles.roleGroupHint}>{group.hint}</Text>
+                    {group.roles.map((option) => {
+                      const active = selectedRole === option.value;
+                      return (
+                        <PressableScale
+                          key={option.value}
+                          pressedScale={0.985}
+                          onPress={() => chooseRole(option.value)}
+                          style={[styles.roleOption, active && styles.roleOptionActive]}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
+                        >
+                          <View style={styles.roleOptionCopy}>
                             <Text
                               style={[
-                                styles.roleChipText,
-                                active && styles.roleChipTextActive,
+                                styles.roleOptionLabel,
+                                active && styles.roleOptionLabelActive,
                               ]}
                             >
                               {option.label}
                             </Text>
+                            <Text style={styles.roleOptionHint}>{option.hint}</Text>
+                          </View>
+                          <Ionicons
+                            name={active ? 'checkmark-circle' : 'ellipse-outline'}
+                            size={20}
+                            color={active ? colors.brandStrong : colors.ink4}
+                          />
+                        </PressableScale>
+                      );
+                    })}
+                  </View>
+                ))}
+              </View>
+            ) : null}
+          </View>
+
+          {effectiveRole ? (
+            <View style={styles.stepBlock}>
+              <Text style={styles.stepLabel}>2. Choose a person</Text>
+              {selectedUser ? (
+                <View style={styles.selectedPersonCard}>
+                  <View style={styles.selectedPersonAvatar}>
+                    <Text style={styles.selectedPersonAvatarText}>
+                      {initials(selectedUser.fullName)}
+                    </Text>
+                  </View>
+                  <View style={styles.selectedPersonCopy}>
+                    <Text style={styles.selectedPersonName} numberOfLines={1}>
+                      {selectedUser.fullName}
+                    </Text>
+                    <Text style={styles.selectedPersonMeta} numberOfLines={2}>
+                      {[
+                        selectedUser.department
+                          ? `${selectedUser.department.code} · ${selectedUser.department.name}`
+                          : null,
+                        selectedUser.studentId ? `ID ${selectedUser.studentId}` : null,
+                        selectedUser.employeeId
+                          ? `Employee ${selectedUser.employeeId}`
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ') ||
+                        selectedUser.email ||
+                        'No contact details'}
+                    </Text>
+                  </View>
+                  <PressableScale
+                    pressedScale={0.92}
+                    onPress={() => setSelectedUser(null)}
+                    style={styles.changeButton}
+                    accessibilityRole="button"
+                    accessibilityLabel="Change person"
+                  >
+                    <Text style={styles.changeButtonText}>Change</Text>
+                  </PressableScale>
+                </View>
+              ) : (
+                <>
+                  <TextField
+                    placeholder="Search name, email, student ID or employee ID"
+                    icon="search-outline"
+                    value={search}
+                    onChangeText={setSearch}
+                    autoCorrect={false}
+                    returnKeyType="search"
+                  />
+
+                  {usersQuery.isLoading ? (
+                    <SkeletonList rows={2} avatar lines={2} />
+                  ) : usersQuery.isError ? (
+                    <ErrorState
+                      message="Could not load people."
+                      onRetry={() => void usersQuery.refetch()}
+                    />
+                  ) : users.length === 0 ? (
+                    <View style={styles.noPeople}>
+                      <Ionicons name="search-outline" size={17} color={colors.ink3} />
+                      <Text style={styles.noPeopleText}>
+                        No active accounts match this search.
+                      </Text>
+                    </View>
+                  ) : (
+                    <View style={styles.userList}>
+                      {users.slice(0, 15).map((user, index) => {
+                        const detail = [
+                          user.department
+                            ? `${user.department.code} · ${user.department.name}`
+                            : null,
+                          ...(user.roles ?? [])
+                            .slice(0, 2)
+                            .map((role) => titleCase(role)),
+                        ]
+                          .filter(Boolean)
+                          .join(' · ');
+                        const contact = [
+                          user.studentId ? `ID ${user.studentId}` : null,
+                          user.employeeId ? `Employee ${user.employeeId}` : null,
+                          user.email,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ');
+                        return (
+                          <PressableScale
+                            key={user.id}
+                            pressedScale={0.985}
+                            onPress={() => setSelectedUser(user)}
+                            style={[
+                              styles.userRow,
+                              index > 0 && styles.userRowBorder,
+                            ]}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Select ${user.fullName}`}
+                          >
+                            <View style={styles.userAvatar}>
+                              <Text style={styles.userAvatarText}>
+                                {initials(user.fullName)}
+                              </Text>
+                            </View>
+                            <View style={styles.userCopy}>
+                              <Text style={styles.userName} numberOfLines={1}>
+                                {user.fullName}
+                              </Text>
+                              {detail ? (
+                                <Text style={styles.userMeta} numberOfLines={1}>
+                                  {detail}
+                                </Text>
+                              ) : null}
+                              {contact ? (
+                                <Text style={styles.userMeta} numberOfLines={1}>
+                                  {contact}
+                                </Text>
+                              ) : null}
+                            </View>
+                            <Ionicons
+                              name="chevron-forward"
+                              size={17}
+                              color={colors.ink4}
+                            />
                           </PressableScale>
                         );
                       })}
+                      {users.length > 15 ? (
+                        <Text style={styles.moreHint}>
+                          Showing 15 of {users.length}. Refine your search to find more people.
+                        </Text>
+                      ) : null}
                     </View>
-                  </View>
-                ))}
-                <Text style={styles.roleHint}>
-                  {selectedRoleOption
-                    ? selectedRoleOption.hint
-                    : 'Pick the responsibility you want to delegate for this event.'}
-                </Text>
-              </View>
-            )}
-
-            <View style={styles.field}>
-              <Text style={styles.fieldLabel}>
-                {volunteerOnly ? 'Choose a volunteer *' : '2. Choose a person *'}
-              </Text>
-              <TextField
-                placeholder="Search name, email, student ID or employee ID"
-                icon="search-outline"
-                value={search}
-                onChangeText={setSearch}
-                autoCorrect={false}
-                returnKeyType="search"
-              />
-
-              {usersQuery.isLoading ? (
-                <SkeletonList rows={2} avatar lines={2} />
-              ) : usersQuery.isError ? (
-                <ErrorState
-                  message="Could not load people."
-                  onRetry={() => void usersQuery.refetch()}
-                />
-              ) : users.length === 0 ? (
-                <View style={styles.noPeople}>
-                  <Ionicons name="search-outline" size={17} color={colors.ink3} />
-                  <Text style={styles.noPeopleText}>
-                    No active accounts match this search.
-                  </Text>
-                </View>
-              ) : (
-                <View style={styles.userList}>
-                  {users.slice(0, 15).map((user) => {
-                    const selected = selectedUser?.id === user.id;
-                    const detail = [
-                      user.department
-                        ? `${user.department.code} · ${user.department.name}`
-                        : null,
-                      user.roles?.slice(0, 2).join(', '),
-                    ]
-                      .filter(Boolean)
-                      .join(' · ');
-                    const contact = [
-                      user.studentId ? `ID ${user.studentId}` : null,
-                      user.employeeId ? `Employee ${user.employeeId}` : null,
-                      user.email,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ');
-                    return (
-                      <PressableScale
-                        key={user.id}
-                        pressedScale={0.985}
-                        onPress={() => setSelectedUser(user)}
-                        style={[styles.userRow, selected && styles.userRowSelected]}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected }}
-                      >
-                        <View
-                          style={[
-                            styles.userAvatar,
-                            selected && styles.userAvatarSelected,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.userAvatarText,
-                              selected && styles.userAvatarTextSelected,
-                            ]}
-                          >
-                            {initials(user.fullName)}
-                          </Text>
-                        </View>
-                        <View style={styles.userCopy}>
-                          <Text style={styles.userName} numberOfLines={1}>
-                            {user.fullName}
-                          </Text>
-                          {detail ? (
-                            <Text style={styles.userMeta} numberOfLines={1}>
-                              {detail}
-                            </Text>
-                          ) : null}
-                          {contact ? (
-                            <Text style={styles.userMeta} numberOfLines={1}>
-                              {contact}
-                            </Text>
-                          ) : null}
-                        </View>
-                        <Ionicons
-                          name={selected ? 'checkmark-circle' : 'ellipse-outline'}
-                          size={20}
-                          color={selected ? colors.brandStrong : colors.ink4}
-                        />
-                      </PressableScale>
-                    );
-                  })}
-                  {users.length > 15 ? (
-                    <Text style={styles.moreHint}>
-                      Showing 15 of {users.length}. Refine your search to find more people.
-                    </Text>
-                  ) : null}
-                </View>
+                  )}
+                </>
               )}
             </View>
+          ) : null}
 
-            {selectedUser && effectiveRole ? (
-              <View
-                style={[
-                  styles.selectionSummary,
-                  duplicateAssignment && styles.selectionSummaryWarn,
-                ]}
-              >
-                <Text style={styles.selectionText} numberOfLines={2}>
-                  {volunteerOnly ? (
-                    <>
-                      Add <Text style={styles.selectionStrong}>{selectedUser.fullName}</Text>{' '}
-                      as a <Text style={styles.selectionStrong}>Volunteer</Text>
-                    </>
-                  ) : (
-                    <>
-                      Assign{' '}
-                      <Text style={styles.selectionStrong}>{selectedUser.fullName}</Text>{' '}
-                      as{' '}
-                      <Text style={styles.selectionStrong}>
-                        {roleLabelForValue(effectiveRole)}
-                      </Text>
-                    </>
-                  )}
+          {selectedUser && effectiveRole ? (
+            <View
+              style={[
+                styles.selectionSummary,
+                duplicateAssignment && styles.selectionSummaryWarn,
+              ]}
+            >
+              <Text style={styles.selectionText} numberOfLines={2}>
+                {volunteerOnly ? (
+                  <>
+                    Add <Text style={styles.selectionStrong}>{selectedUser.fullName}</Text>{' '}
+                    as a <Text style={styles.selectionStrong}>Volunteer</Text>
+                  </>
+                ) : (
+                  <>
+                    Assign{' '}
+                    <Text style={styles.selectionStrong}>{selectedUser.fullName}</Text>{' '}
+                    as{' '}
+                    <Text style={styles.selectionStrong}>
+                      {roleLabelForValue(effectiveRole)}
+                    </Text>
+                  </>
+                )}
+              </Text>
+              {duplicateAssignment ? (
+                <Text style={styles.duplicateText}>
+                  Already assigned to this role on this event.
                 </Text>
-                {duplicateAssignment ? (
-                  <Text style={styles.duplicateText}>
-                    Already assigned to this role on this event.
-                  </Text>
-                ) : null}
-              </View>
-            ) : null}
+              ) : null}
+            </View>
+          ) : null}
+        </ScrollView>
 
-            <Button
-              label={
-                duplicateAssignment
-                  ? 'Already assigned'
-                  : volunteerOnly
-                    ? 'Add volunteer'
-                    : 'Assign role'
-              }
-              icon={volunteerOnly ? 'person-add-outline' : 'person-add-outline'}
-              fullWidth
-              loading={assigning}
-              disabled={
-                !selectedUser || !effectiveRole || assigning || duplicateAssignment
-              }
-              onPress={() => void assign()}
-            />
-          </Card>
+        <View style={styles.modalFooter}>
+          <Button
+            label="Cancel"
+            variant="secondary"
+            onPress={closeAssignModal}
+            disabled={assigning}
+            style={styles.modalFooterButton}
+          />
+          <Button
+            label={
+              duplicateAssignment
+                ? 'Already assigned'
+                : volunteerOnly
+                  ? 'Add volunteer'
+                  : 'Assign role'
+            }
+            icon="person-add-outline"
+            loading={assigning}
+            disabled={!selectedUser || !effectiveRole || assigning || duplicateAssignment}
+            onPress={() => void assign()}
+            style={styles.modalFooterButton}
+          />
         </View>
-      ) : null}
+      </GlassModal>
     </Screen>
   );
 }
@@ -712,23 +854,15 @@ export default function EventAssignmentsScreen() {
 const styles = StyleSheet.create({
   topRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   topText: { flex: 1, minWidth: 0 },
-  topTitle: { fontFamily: fonts.bold, fontSize: 20, fontWeight: '800', color: colors.ink },
-  topSub: { fontSize: 11.5, color: colors.ink3, marginTop: 1 },
-
-  chainCard: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
-  chainIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: glass.brandTint,
-    borderWidth: 1,
-    borderColor: glass.brandBorder,
+  topTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 22,
+    lineHeight: 27,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+    color: colors.ink,
   },
-  chainCopy: { flex: 1, minWidth: 0, gap: 3 },
-  chainTitle: { fontSize: 12.5, fontWeight: '800', color: colors.ink },
-  chainText: { fontSize: 11, lineHeight: 16, color: colors.ink2 },
+  topSub: { fontSize: 11.5, color: colors.ink3, marginTop: 1 },
 
   lockNote: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   lockText: { flex: 1, fontSize: 11.5, lineHeight: 17, color: colors.ink2 },
@@ -736,25 +870,19 @@ const styles = StyleSheet.create({
   section: { gap: spacing.md },
   sectionHeader: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
   },
   sectionTitleWrap: { flex: 1, minWidth: 0, gap: 1 },
-  sectionEyebrow: {
-    fontFamily: fonts.bold,
-    fontSize: 9.5,
-    fontWeight: '800',
-    letterSpacing: 1.3,
-    color: colors.brandStrong,
-  },
   sectionTitle: {
     fontFamily: fonts.bold,
-    fontSize: 19,
+    fontSize: 18,
     fontWeight: '800',
     letterSpacing: -0.3,
     color: colors.ink,
   },
+  sectionSub: { fontSize: 11.5, color: colors.ink3 },
 
   listCard: { gap: 0 },
   divider: {
@@ -774,9 +902,9 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: glass.brandTint,
+    backgroundColor: colors.brandWash,
     borderWidth: 1,
-    borderColor: glass.brandBorder,
+    borderColor: colors.brandBorder,
   },
   avatarText: {
     fontFamily: fonts.bold,
@@ -800,18 +928,138 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(175,52,32,0.16)',
   },
 
-  formCard: { gap: spacing.md },
-  field: { gap: 8 },
-  fieldLabel: { fontSize: 11.5, fontWeight: '800', color: colors.ink2 },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  modalHeaderIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.brandWash,
+    borderWidth: 1,
+    borderColor: colors.brandBorder,
+  },
+  modalHeaderCopy: { flex: 1, minWidth: 0, gap: 2 },
+  modalTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 17,
+    lineHeight: 22,
+    fontWeight: '800',
+    color: colors.ink,
+  },
+  modalSub: { fontSize: 11.5, color: colors.ink3 },
+  modalClose: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface2,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  modalScroll: { marginTop: spacing.xs },
+  modalBody: { gap: spacing.lg, paddingBottom: spacing.sm },
+  stepBlock: { gap: spacing.sm },
+  stepLabel: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    letterSpacing: 0.2,
+    color: colors.ink2,
+  },
+  selectTrigger: {
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.lg,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: colors.line2,
+  },
+  selectPlaceholder: { flex: 1, fontSize: 13.5, color: colors.ink4 },
+  selectedRoleCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radii.lg,
+    backgroundColor: colors.brandWashSolid,
+    borderWidth: 1,
+    borderColor: colors.brandBorder,
+  },
+  selectedRoleIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: colors.brandBorder,
+  },
+  selectedRoleCopy: { flex: 1, minWidth: 0, gap: 2 },
+  selectedRoleTitle: { fontSize: 13, fontWeight: '800', color: colors.ink },
+  selectedRoleHint: { fontSize: 11, lineHeight: 15.5, color: colors.ink3 },
+  changeButton: {
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: radii.pill,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: colors.brandBorder,
+  },
+  changeButtonText: { fontSize: 11, fontWeight: '800', color: colors.brandStrong },
+  rolePickerPanel: {
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radii.lg,
+    backgroundColor: colors.surface2,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  roleGroup: { gap: 6 },
+  roleGroupTitle: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+    textTransform: 'uppercase',
+    color: colors.brandStrong,
+  },
+  roleGroupHint: { fontSize: 10.5, lineHeight: 14.5, color: colors.ink3, marginTop: -3 },
+  roleOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 11,
+    borderRadius: radii.md,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  roleOptionActive: {
+    backgroundColor: colors.brandWashSolid,
+    borderColor: colors.brandBorder,
+  },
+  roleOptionCopy: { flex: 1, minWidth: 0, gap: 2 },
+  roleOptionLabel: { fontSize: 12.5, fontWeight: '700', color: colors.ink },
+  roleOptionLabelActive: { color: colors.brandInk },
+  roleOptionHint: { fontSize: 10.5, lineHeight: 14.5, color: colors.ink3 },
   fixedRole: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
     padding: spacing.md,
     borderRadius: radii.lg,
-    backgroundColor: glass.brandTint,
+    backgroundColor: colors.brandWashSolid,
     borderWidth: 1,
-    borderColor: glass.brandBorder,
+    borderColor: colors.brandBorder,
   },
   fixedRoleIcon: {
     width: 36,
@@ -819,49 +1067,53 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: glass.surfaceStrong,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: glass.border,
+    borderColor: colors.brandBorder,
   },
   fixedRoleCopy: { flex: 1, minWidth: 0, gap: 2 },
-  fixedRoleTitle: { fontSize: 12.5, fontWeight: '800', color: colors.ink },
-  fixedRoleSub: { fontSize: 11, lineHeight: 15.5, color: colors.ink2 },
-  roleGroup: { gap: 6, marginTop: 2 },
-  roleGroupHeader: { gap: 1 },
-  roleGroupTitle: { fontSize: 11, fontWeight: '800', color: colors.ink },
-  roleGroupHint: { fontSize: 10, color: colors.ink3 },
-  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  roleChip: {
-    minHeight: 34,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: radii.pill,
-    backgroundColor: glass.surface,
+  fixedRoleTitle: { fontSize: 13, fontWeight: '800', color: colors.ink },
+  fixedRoleSub: { fontSize: 11, lineHeight: 15.5, color: colors.ink3 },
+
+  selectedPersonCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radii.lg,
+    backgroundColor: colors.brandWashSolid,
     borderWidth: 1,
-    borderColor: glass.border,
+    borderColor: colors.brandBorder,
+  },
+  selectedPersonAvatar: {
+    width: 38,
+    height: 38,
+    borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: colors.brandInk,
   },
-  roleChipActive: { backgroundColor: colors.brandInk, borderColor: colors.brandInk },
-  roleChipText: { fontSize: 11.5, fontWeight: '700', color: colors.ink2 },
-  roleChipTextActive: { color: '#FFFFFF' },
-  roleHint: { fontSize: 11, lineHeight: 16, color: colors.ink3 },
+  selectedPersonAvatarText: { fontSize: 11, fontWeight: '800', color: '#FFFFFF' },
+  selectedPersonCopy: { flex: 1, minWidth: 0, gap: 2 },
+  selectedPersonName: { fontSize: 13, fontWeight: '800', color: colors.ink },
+  selectedPersonMeta: { fontSize: 10.5, lineHeight: 15, color: colors.ink3 },
+
   noPeople: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     padding: spacing.md,
     borderRadius: radii.md,
-    backgroundColor: glass.surfaceSoft,
+    backgroundColor: colors.surface2,
     borderWidth: 1,
-    borderColor: glass.borderMuted,
+    borderColor: colors.line,
   },
   noPeopleText: { flex: 1, fontSize: 11.5, color: colors.ink3 },
   userList: {
     borderRadius: radii.lg,
-    backgroundColor: glass.surfaceSoft,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: glass.borderMuted,
+    borderColor: colors.line,
     overflow: 'hidden',
   },
   userRow: {
@@ -869,40 +1121,52 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
     padding: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: glass.borderMuted,
   },
-  userRowSelected: { backgroundColor: glass.brandTint },
+  userRowBorder: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.line,
+  },
   userAvatar: {
     width: 34,
     height: 34,
     borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: glass.surfaceStrong,
+    backgroundColor: colors.brandWash,
     borderWidth: 1,
-    borderColor: glass.border,
+    borderColor: colors.brandBorder,
   },
-  userAvatarSelected: { backgroundColor: colors.brandInk, borderColor: colors.brandInk },
-  userAvatarText: { fontSize: 10.5, fontWeight: '800', color: colors.ink2 },
-  userAvatarTextSelected: { color: '#FFFFFF' },
+  userAvatarText: { fontSize: 10.5, fontWeight: '800', color: colors.brandStrong },
   userCopy: { flex: 1, minWidth: 0, gap: 1 },
   userName: { fontSize: 12.5, fontWeight: '800', color: colors.ink },
-  userMeta: { fontSize: 10, color: colors.ink3 },
-  moreHint: { padding: spacing.sm, fontSize: 10.5, color: colors.ink3, textAlign: 'center' },
+  userMeta: { fontSize: 10, lineHeight: 14, color: colors.ink3 },
+  moreHint: {
+    padding: spacing.sm,
+    fontSize: 10.5,
+    color: colors.ink3,
+    textAlign: 'center',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.line,
+  },
   selectionSummary: {
     padding: spacing.md,
     borderRadius: radii.md,
-    backgroundColor: glass.brandTint,
+    backgroundColor: colors.brandWashSolid,
     borderWidth: 1,
-    borderColor: glass.brandBorder,
+    borderColor: colors.brandBorder,
     gap: 3,
   },
   selectionSummaryWarn: {
     backgroundColor: 'rgba(175,52,32,0.08)',
-    borderColor: 'rgba(175,52,32,0.18)',
+    borderColor: 'rgba(175,52,32,0.20)',
   },
   selectionText: { fontSize: 12, lineHeight: 17, color: colors.ink2 },
   selectionStrong: { fontWeight: '800', color: colors.ink },
   duplicateText: { fontSize: 11, fontWeight: '700', color: colors.badInk },
+  modalFooter: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingTop: spacing.xs,
+  },
+  modalFooterButton: { flex: 1 },
 });

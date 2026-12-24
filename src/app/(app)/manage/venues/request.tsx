@@ -132,9 +132,6 @@ function VenueRequestForm({ eventId }: { eventId: string }) {
         <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle}>Request a venue</Text>
-          <Text style={styles.topSub} numberOfLines={1}>
-            {event.title}
-          </Text>
         </View>
       </View>
 

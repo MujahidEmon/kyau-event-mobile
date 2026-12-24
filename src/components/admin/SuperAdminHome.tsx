@@ -1,10 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, { FadeInDown } from 'react-native-reanimated';
 import { eventsApi, notificationsApi, venuesApi } from '@/api/endpoints';
 import { describeError } from '@/api/errors';
 import { useAuth } from '@/auth/context';
@@ -18,9 +16,11 @@ import { Screen } from '@/components/ui/Screen';
 import { EmptyState, ErrorState } from '@/components/ui/States';
 import { SkeletonList, SkeletonStatGrid } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
+import { UserAvatar } from '@/components/ui/UserAvatar';
+import { NotificationPanel } from '@/components/notifications/NotificationPanel';
 import { VenueFormModal, type VenueFormValue } from '@/components/venues/VenueFormModal';
 import { colors, fonts, glass, radii, spacing } from '@/theme';
-import { formatDateTime, initials, statusTone, titleCase } from '@/lib/format';
+import { formatDateTime, statusTone, titleCase } from '@/lib/format';
 import type { EventSummary } from '@/types/api';
 
 function SummaryTile({
@@ -34,8 +34,28 @@ function SummaryTile({
   label: string;
   value: number;
   hint: string;
-  onPress: () => void;
+  onPress?: () => void;
 }) {
+  const content = (
+    <>
+      <View style={styles.statTop}>
+        <View style={styles.statIcon}>
+          <Ionicons name={icon} size={17} color={colors.brandStrong} />
+        </View>
+        {onPress ? <Ionicons name="chevron-forward" size={15} color={colors.ink4} /> : null}
+      </View>
+      <Text style={styles.statValue}>{value}</Text>
+      <Text style={styles.statLabel}>{label}</Text>
+      <Text style={styles.statHint} numberOfLines={1}>
+        {hint}
+      </Text>
+    </>
+  );
+
+  if (!onPress) {
+    return <View style={styles.statTile}>{content}</View>;
+  }
+
   return (
     <PressableScale
       pressedScale={0.975}
@@ -44,17 +64,7 @@ function SummaryTile({
       accessibilityRole="button"
       accessibilityLabel={`${label}: ${value}. ${hint}`}
     >
-      <View style={styles.statTop}>
-        <View style={styles.statIcon}>
-          <Ionicons name={icon} size={17} color={colors.brandStrong} />
-        </View>
-        <Ionicons name="chevron-forward" size={15} color={colors.ink4} />
-      </View>
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
-      <Text style={styles.statHint} numberOfLines={1}>
-        {hint}
-      </Text>
+      {content}
     </PressableScale>
   );
 }
@@ -64,27 +74,34 @@ export function SuperAdminHome() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
-  const { me, can } = useAuth();
+  const { me, can, canForEvent } = useAuth();
 
-  const canApproveEvents = can('event:approve');
   const canManageVenues = can('venue:manage');
   const canApproveVenues = can('venue:approve');
+  const canApproveEvents = can('event:approve');
 
-  const [processingId, setProcessingId] = useState<string | null>(null);
-  const [rejectTarget, setRejectTarget] = useState<EventSummary | null>(null);
-  const [rejecting, setRejecting] = useState(false);
   const [venueFormVisible, setVenueFormVisible] = useState(false);
   const [editingVenue, setEditingVenue] = useState<VenueFormValue | null>(null);
   const [deletingVenueId, setDeletingVenueId] = useState<string | null>(null);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [approvalBusyId, setApprovalBusyId] = useState<string | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<EventSummary | null>(null);
+  const [rejecting, setRejecting] = useState(false);
 
   const approvalsQuery = useQuery({
-    queryKey: ['approvals', 'final'],
+    queryKey: ['events', 'approvals-final', { status: 'PENDING_SUPER_ADMIN_APPROVAL' }],
     queryFn: () =>
       eventsApi.managedEvents({
         status: 'PENDING_SUPER_ADMIN_APPROVAL',
-        limit: 20,
+        limit: 50,
         sort: 'startAt',
       }),
+    enabled: canApproveEvents,
+  });
+  const legacyApprovalsQuery = useQuery({
+    queryKey: ['events', 'approvals-final', { status: 'SUBMITTED' }],
+    queryFn: () =>
+      eventsApi.managedEvents({ status: 'SUBMITTED', limit: 50, sort: 'startAt' }),
     enabled: canApproveEvents,
   });
   const venuesQuery = useQuery({
@@ -102,34 +119,29 @@ export function SuperAdminHome() {
     queryFn: () => notificationsApi.list({ read: 'false', limit: 1 }),
   });
 
-  const approvals = useMemo<EventSummary[]>(
-    () => approvalsQuery.data?.data ?? [],
-    [approvalsQuery.data],
-  );
   const venues = useMemo<VenueFormValue[]>(
     () => (venuesQuery.data?.data ?? []) as VenueFormValue[],
     [venuesQuery.data],
   );
+  const pendingApprovalEvents = useMemo<EventSummary[]>(() => {
+    const combined = [
+      ...(approvalsQuery.data?.data ?? []),
+      ...(legacyApprovalsQuery.data?.data ?? []),
+    ];
+    return combined.filter((event) =>
+      canForEvent('event:approve', event.id, event.departmentId),
+    );
+  }, [approvalsQuery.data, legacyApprovalsQuery.data, canForEvent]);
+  const approvalsLoading =
+    canApproveEvents && (approvalsQuery.isLoading || legacyApprovalsQuery.isLoading);
+  const approvalsError =
+    canApproveEvents &&
+    (approvalsQuery.isError || legacyApprovalsQuery.isError) &&
+    pendingApprovalEvents.length === 0;
   const pendingAllocations = allocationsQuery.data?.data ?? [];
   const activeVenues = venues.filter((venue) => (venue.status ?? 'ACTIVE') === 'ACTIVE').length;
   const inactiveVenues = venues.length - activeVenues;
   const unread = unreadQuery.data?.meta?.unread ?? 0;
-
-  const firstName = me?.fullName?.split(' ')[0] ?? 'Super Admin';
-  const greeting =
-    new Date().getHours() < 12
-      ? 'Good morning'
-      : new Date().getHours() < 17
-        ? 'Good afternoon'
-        : 'Good evening';
-
-  const invalidateApprovals = () => {
-    void queryClient.invalidateQueries({ queryKey: ['approvals'] });
-    void queryClient.invalidateQueries({ queryKey: ['events'] });
-    void queryClient.invalidateQueries({ queryKey: ['event'] });
-    void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-    void queryClient.invalidateQueries({ queryKey: ['notifications'] });
-  };
 
   const invalidateVenues = () => {
     void queryClient.invalidateQueries({ queryKey: ['venues'] });
@@ -137,32 +149,48 @@ export function SuperAdminHome() {
     void queryClient.invalidateQueries({ queryKey: ['event'] });
   };
 
+  const invalidateApprovals = () => {
+    void queryClient.invalidateQueries({ queryKey: ['events'] });
+    void queryClient.invalidateQueries({ queryKey: ['approvals'] });
+    void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    void queryClient.invalidateQueries({ queryKey: ['venues'] });
+    void queryClient.invalidateQueries({ queryKey: ['venue-allocations'] });
+  };
+
   const approveEvent = async (event: EventSummary) => {
-    if (processingId) return;
-    setProcessingId(event.id);
+    if (approvalBusyId) return;
+    const confirmed = await confirm({
+      title: 'Approve & publish',
+      message: `Approve "${event.title}"? It will be published immediately and visible to participants. Any linked managed venue will be booked automatically.`,
+      confirmLabel: 'Approve & publish',
+      cancelLabel: 'Cancel',
+      icon: 'shield-checkmark-outline',
+    });
+    if (!confirmed) return;
+    setApprovalBusyId(event.id);
     try {
       await eventsApi.approve(event.id);
-      toast.ok(`"${event.title}" approved.`);
+      toast.ok('Event approved and published.');
       invalidateApprovals();
     } catch (error) {
       toast.error(describeError(error, 'Could not approve the event.'));
-      void approvalsQuery.refetch();
+      invalidateApprovals();
     } finally {
-      setProcessingId(null);
+      setApprovalBusyId(null);
     }
   };
 
-  const confirmReject = async (reason: string) => {
-    if (!rejectTarget) return;
+  const rejectEvent = async (reason: string) => {
+    if (!rejectTarget || rejecting) return;
     setRejecting(true);
     try {
       await eventsApi.reject(rejectTarget.id, reason);
-      toast.ok(`"${rejectTarget.title}" rejected.`);
+      toast.ok('Event rejected.');
       setRejectTarget(null);
       invalidateApprovals();
     } catch (error) {
       toast.error(describeError(error, 'Could not reject the event.'));
-      void approvalsQuery.refetch();
+      invalidateApprovals();
     } finally {
       setRejecting(false);
     }
@@ -203,51 +231,170 @@ export function SuperAdminHome() {
 
   const refresh = () => {
     if (approvalsQuery.isEnabled) void approvalsQuery.refetch();
+    if (legacyApprovalsQuery.isEnabled) void legacyApprovalsQuery.refetch();
     if (venuesQuery.isEnabled) void venuesQuery.refetch();
     if (allocationsQuery.isEnabled) void allocationsQuery.refetch();
     void unreadQuery.refetch();
   };
 
-  const overviewLoading =
-    approvalsQuery.isLoading || venuesQuery.isLoading || allocationsQuery.isLoading;
+  const overviewLoading = venuesQuery.isLoading || allocationsQuery.isLoading || approvalsLoading;
   const refreshing =
     approvalsQuery.isRefetching ||
+    legacyApprovalsQuery.isRefetching ||
     venuesQuery.isRefetching ||
     allocationsQuery.isRefetching ||
     unreadQuery.isRefetching;
 
   return (
-    <Screen withTabBar refreshing={refreshing} onRefresh={refresh}>
-      <View style={styles.pageHeader}>
-        <View style={styles.headerText}>
-          <Text style={styles.eyebrow}>SUPER ADMIN CONSOLE</Text>
-          <Text style={styles.pageTitle}>Approvals & venues</Text>
-          <Text style={styles.pageSub}>
-            {greeting}, {firstName} · Approve events and manage the venue catalogue.
-          </Text>
+    <Screen
+      withTabBar
+      header={
+        <View style={styles.pageHeader}>
+          <View style={styles.headerText}>
+            <Text style={styles.pageTitle}>Approvals</Text>
+          </View>
+          <View style={styles.headerActions}>
+            <PressableScale
+              pressedScale={0.92}
+              onPress={() => setNotificationsOpen(true)}
+              style={styles.glassButton}
+              accessibilityRole="button"
+              accessibilityLabel="Notifications"
+            >
+              <Ionicons name="notifications-outline" size={19} color="#FFFFFF" />
+              {unread > 0 ? <View style={styles.unreadDot} /> : null}
+            </PressableScale>
+            <PressableScale
+              pressedScale={0.92}
+              onPress={() => router.push('/profile')}
+              style={styles.avatar}
+              accessibilityRole="button"
+              accessibilityLabel="Profile"
+            >
+              <UserAvatar fullName={me?.fullName} mediaId={me?.avatarMediaId} />
+            </PressableScale>
+          </View>
         </View>
-        <View style={styles.headerActions}>
-          <PressableScale
-            pressedScale={0.92}
-            onPress={() => router.push('/alerts')}
-            style={styles.glassButton}
-            accessibilityRole="button"
-            accessibilityLabel="Notifications"
-          >
-            <Ionicons name="notifications-outline" size={20} color={colors.ink} />
-            {unread > 0 ? <View style={styles.unreadDot} /> : null}
-          </PressableScale>
-          <PressableScale
-            pressedScale={0.92}
-            onPress={() => router.push('/profile')}
-            style={styles.avatar}
-            accessibilityRole="button"
-            accessibilityLabel="Profile"
-          >
-            <Text style={styles.avatarText}>{initials(me?.fullName)}</Text>
-          </PressableScale>
+      }
+      refreshing={refreshing}
+      onRefresh={refresh}
+    >
+      {canApproveEvents ? (
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <View style={styles.sectionTitleWrap}>
+              <Text style={styles.sectionTitle}>Needs your approval</Text>
+              <Text style={styles.sectionSub}>
+                Approving publishes immediately and books any linked venue.
+              </Text>
+            </View>
+            {pendingApprovalEvents.length > 0 ? (
+              <Badge
+                label={`${pendingApprovalEvents.length} waiting`}
+                tone="warn"
+                dot={false}
+              />
+            ) : null}
+          </View>
+            {approvalsLoading ? (
+              <SkeletonList rows={3} avatar lines={2} />
+            ) : approvalsError ? (
+              <Card>
+                <ErrorState
+                  message="Could not load event approvals."
+                  onRetry={() => {
+                    void approvalsQuery.refetch();
+                    void legacyApprovalsQuery.refetch();
+                  }}
+                />
+              </Card>
+            ) : pendingApprovalEvents.length === 0 ? (
+              <Card style={styles.allClear}>
+                <Ionicons
+                  name="checkmark-circle-outline"
+                  size={19}
+                  color={colors.brandStrong}
+                />
+                <Text style={styles.allClearText}>No events waiting for approval.</Text>
+              </Card>
+            ) : (
+              <View style={styles.list}>
+                {pendingApprovalEvents.map((event) => {
+                  const busy = approvalBusyId === event.id;
+                  const meta = [
+                    event.department?.code,
+                    event.category?.name,
+                    formatDateTime(event.startAt),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
+                  return (
+                    <Card key={event.id} style={styles.approvalCard}>
+                      <View style={styles.cardTop}>
+                        <View style={styles.cardIcon}>
+                          <Ionicons
+                            name="calendar-outline"
+                            size={19}
+                            color={colors.brandStrong}
+                          />
+                        </View>
+                        <View style={styles.cardIdentity}>
+                          <Text style={styles.cardTitle} numberOfLines={2}>
+                            {event.title}
+                          </Text>
+                          <Text style={styles.cardSub} numberOfLines={1}>
+                            {meta}
+                          </Text>
+                        </View>
+                        <Badge label="Pending" tone="warn" />
+                      </View>
+                      {event.description ? (
+                        <Text style={styles.cardDescription} numberOfLines={2}>
+                          {event.description}
+                        </Text>
+                      ) : null}
+                      <View style={styles.venueMetaRow}>
+                        <Ionicons name="location-outline" size={14} color={colors.ink3} />
+                        <Text style={styles.cardSub} numberOfLines={1}>
+                          {event.venueRef?.name ?? event.venue ?? 'Venue to be announced'}
+                        </Text>
+                      </View>
+                      <View style={styles.approvalActions}>
+                        <Button
+                          label="Review"
+                          variant="secondary"
+                          size="sm"
+                          icon="open-outline"
+                          onPress={() => router.push(`/manage/event/${event.id}` as never)}
+                          disabled={busy || Boolean(approvalBusyId)}
+                          style={styles.approvalButton}
+                        />
+                        <Button
+                          label="Reject"
+                          variant="danger"
+                          size="sm"
+                          icon="close-outline"
+                          onPress={() => setRejectTarget(event)}
+                          disabled={busy || Boolean(approvalBusyId)}
+                          style={styles.approvalButton}
+                        />
+                      </View>
+                      <Button
+                        label="Approve & publish"
+                        size="sm"
+                        icon="shield-checkmark-outline"
+                        onPress={() => void approveEvent(event)}
+                        loading={busy}
+                        disabled={Boolean(approvalBusyId)}
+                        fullWidth
+                      />
+                    </Card>
+                  );
+                })}
+              </View>
+            )}
         </View>
-      </View>
+      ) : null}
 
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
@@ -262,10 +409,9 @@ export function SuperAdminHome() {
           <View style={styles.statGrid}>
             <SummaryTile
               icon="shield-checkmark-outline"
-              label="Pending events"
-              value={approvals.length}
-              hint={approvals.length ? 'Ready to review' : 'All caught up'}
-              onPress={() => router.push('/manage/approvals' as never)}
+              label="Pending approvals"
+              value={pendingApprovalEvents.length}
+              hint={pendingApprovalEvents.length ? 'Awaiting your decision' : 'All caught up'}
             />
             <SummaryTile
               icon="hourglass-outline"
@@ -295,44 +441,10 @@ export function SuperAdminHome() {
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <View style={styles.sectionTitleWrap}>
-            <Text style={styles.sectionEyebrow}>PRIMARY ACTIONS</Text>
-            <Text style={styles.sectionTitle}>What needs attention</Text>
+            <Text style={styles.sectionEyebrow}>VENUE OPERATIONS</Text>
+            <Text style={styles.sectionTitle}>Venue operations</Text>
           </View>
         </View>
-
-        <Animated.View entering={FadeInDown.duration(320)}>
-          <LinearGradient
-            colors={['#0D5C31', '#083F20', '#052A16']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.approvalHero}
-          >
-            <View pointerEvents="none" style={styles.heroOrb} />
-            <View style={styles.heroTop}>
-              <View style={styles.heroIcon}>
-                <Ionicons name="shield-checkmark-outline" size={22} color="#FFFFFF" />
-              </View>
-              <View style={styles.heroCopy}>
-                <Text style={styles.heroEyebrow}>EVENT APPROVALS</Text>
-                <Text style={styles.heroTitle}>
-                  {approvals.length > 0
-                    ? `${approvals.length} event${approvals.length === 1 ? '' : 's'} awaiting final approval`
-                    : 'No events waiting for approval'}
-                </Text>
-                <Text style={styles.heroText}>
-                  Review submissions from organizers and approve or reject them for the campus.
-                </Text>
-              </View>
-            </View>
-            <Button
-              label="Open approvals"
-              variant="secondary"
-              icon="checkmark-done-outline"
-              fullWidth
-              onPress={() => router.push('/manage/approvals' as never)}
-            />
-          </LinearGradient>
-        </Animated.View>
 
         <Card style={styles.venueActionCard}>
           <View style={styles.venueActionTop}>
@@ -379,104 +491,6 @@ export function SuperAdminHome() {
             />
           ) : null}
         </Card>
-      </View>
-
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <View style={styles.sectionTitleWrap}>
-            <Text style={styles.sectionEyebrow}>EVENT APPROVALS</Text>
-            <Text style={styles.sectionTitle}>Pending approval</Text>
-          </View>
-          {approvals.length > 0 ? (
-            <Button
-              label="View all"
-              variant="ghost"
-              size="sm"
-              onPress={() => router.push('/manage/approvals' as never)}
-            />
-          ) : null}
-        </View>
-
-        {approvalsQuery.isLoading ? (
-          <SkeletonList rows={2} avatar lines={3} />
-        ) : approvalsQuery.isError ? (
-          <Card>
-            <ErrorState
-              message="Could not load pending approvals."
-              onRetry={() => void approvalsQuery.refetch()}
-            />
-          </Card>
-        ) : approvals.length === 0 ? (
-          <Card style={styles.allClear}>
-            <Ionicons name="checkmark-circle-outline" size={20} color={colors.brandStrong} />
-            <Text style={styles.allClearText}>
-              No events are waiting for final approval right now.
-            </Text>
-          </Card>
-        ) : (
-          <View style={styles.list}>
-            {approvals.slice(0, 5).map((event) => {
-              const busy = processingId === event.id;
-              return (
-                <Card key={event.id} style={styles.approvalCard}>
-                  <View style={styles.cardTop}>
-                    <View style={styles.cardIcon}>
-                      <Ionicons name="calendar-outline" size={19} color={colors.brandStrong} />
-                    </View>
-                    <View style={styles.cardIdentity}>
-                      <Text style={styles.cardTitle} numberOfLines={2}>
-                        {event.title}
-                      </Text>
-                      <Text style={styles.cardSub} numberOfLines={1}>
-                        {formatDateTime(event.startAt)}
-                        {event.department?.code
-                          ? ` · ${event.department.code}`
-                          : ' · University-wide'}
-                      </Text>
-                    </View>
-                    <Badge
-                      label={titleCase(event.status)}
-                      tone={statusTone(event.status)}
-                    />
-                  </View>
-                  {event.description ? (
-                    <Text style={styles.cardDescription} numberOfLines={2}>
-                      {event.description}
-                    </Text>
-                  ) : null}
-                  <View style={styles.approvalActions}>
-                    <Button
-                      label="Reject"
-                      variant="danger"
-                      size="sm"
-                      icon="close-circle-outline"
-                      onPress={() => setRejectTarget(event)}
-                      disabled={busy}
-                      style={styles.approvalButton}
-                    />
-                    <Button
-                      label="Approve"
-                      size="sm"
-                      icon="checkmark-circle-outline"
-                      onPress={() => void approveEvent(event)}
-                      loading={busy}
-                      disabled={busy}
-                      style={styles.approvalButton}
-                    />
-                  </View>
-                  <Button
-                    label="Open event"
-                    variant="ghost"
-                    size="sm"
-                    icon="arrow-forward-circle-outline"
-                    onPress={() => router.push(`/manage/event/${event.id}` as never)}
-                    fullWidth
-                  />
-                </Card>
-              );
-            })}
-          </View>
-        )}
       </View>
 
       <View style={styles.section}>
@@ -581,6 +595,24 @@ export function SuperAdminHome() {
         )}
       </View>
 
+      <ReasonModal
+        visible={Boolean(rejectTarget)}
+        onCancel={() => {
+          if (!rejecting) setRejectTarget(null);
+        }}
+        title="Reject event"
+        description={
+          rejectTarget
+            ? `Tell the organizer why "${rejectTarget.title}" is rejected. The reason is recorded in history.`
+            : undefined
+        }
+        placeholder="Explain why this event is rejected…"
+        confirmLabel="Reject event"
+        danger
+        loading={rejecting}
+        onConfirm={(reason) => void rejectEvent(reason)}
+      />
+
       <VenueFormModal
         visible={venueFormVisible}
         venue={editingVenue}
@@ -595,63 +627,39 @@ export function SuperAdminHome() {
         }}
       />
 
-      <ReasonModal
-        visible={Boolean(rejectTarget)}
-        title="Reject event"
-        description={
-          rejectTarget
-            ? `Send "${rejectTarget.title}" back to the organizer with a reason.`
-            : undefined
-        }
-        placeholder="Explain why this event is being rejected…"
-        confirmLabel="Reject event"
-        minLength={5}
-        danger
-        loading={rejecting}
-        onCancel={() => {
-          if (!rejecting) setRejectTarget(null);
-        }}
-        onConfirm={(reason) => void confirmReject(reason)}
-      />
+      <NotificationPanel visible={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  pageHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
-  headerText: { flex: 1, minWidth: 0, gap: 2 },
-  eyebrow: {
-    fontFamily: fonts.bold,
-    fontSize: 9.5,
-    fontWeight: '800',
-    letterSpacing: 1.4,
-    color: colors.brandStrong,
-  },
+  pageHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  headerText: { flex: 1, minWidth: 0, gap: 1 },
   pageTitle: {
     fontFamily: fonts.bold,
-    fontSize: 25,
-    lineHeight: 30,
+    fontSize: 23,
+    lineHeight: 28,
     fontWeight: '800',
     letterSpacing: -0.5,
-    color: colors.ink,
+    color: '#FFFFFF',
   },
-  pageSub: { fontSize: 12, lineHeight: 17, color: colors.ink3 },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingTop: 4 },
+  pageSub: { fontSize: 12, lineHeight: 16, color: 'rgba(255,255,255,0.78)' },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   glassButton: {
     width: 42,
     height: 42,
-    borderRadius: 15,
+    borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: glass.surfaceStrong,
+    backgroundColor: 'rgba(255,255,255,0.16)',
     borderWidth: 1,
-    borderColor: glass.border,
+    borderColor: 'rgba(255,255,255,0.28)',
     position: 'relative',
   },
   unreadDot: {
     position: 'absolute',
-    top: 9,
-    right: 10,
+    top: 8,
+    right: 9,
     width: 8,
     height: 8,
     borderRadius: 4,
@@ -662,14 +670,14 @@ const styles = StyleSheet.create({
   avatar: {
     width: 42,
     height: 42,
-    borderRadius: 15,
+    borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(8,63,32,0.9)',
+    backgroundColor: 'rgba(255,255,255,0.18)',
     borderWidth: 1,
-    borderColor: glass.border,
+    borderColor: 'rgba(255,255,255,0.32)',
+    overflow: 'hidden',
   },
-  avatarText: { fontFamily: fonts.bold, fontSize: 12.5, fontWeight: '800', color: '#FFFFFF' },
 
   section: { gap: spacing.md },
   sectionHeader: {
@@ -678,7 +686,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: spacing.sm,
   },
-  sectionTitleWrap: { flex: 1, minWidth: 0, gap: 1 },
+  sectionTitleWrap: { flex: 1, minWidth: 0, gap: 2 },
+  sectionSub: { fontSize: 11.5, lineHeight: 16, color: colors.ink3 },
   sectionEyebrow: {
     fontFamily: fonts.bold,
     fontSize: 9.5,
@@ -733,61 +742,6 @@ const styles = StyleSheet.create({
   },
   statLabel: { fontSize: 11.5, fontWeight: '800', color: colors.ink2 },
   statHint: { fontSize: 10, color: colors.ink3 },
-
-  approvalHero: {
-    borderRadius: radii.xxl,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.18)',
-    padding: spacing.lg,
-    gap: spacing.md,
-    overflow: 'hidden',
-    ...Platform.select({
-      ios: {
-        shadowColor: '#052A16',
-        shadowOpacity: 0.24,
-        shadowRadius: 24,
-        shadowOffset: { width: 0, height: 12 },
-      },
-      default: {},
-    }),
-  },
-  heroOrb: {
-    position: 'absolute',
-    width: 190,
-    height: 190,
-    borderRadius: 999,
-    right: -70,
-    top: -90,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-  },
-  heroTop: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
-  heroIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.14)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.22)',
-  },
-  heroCopy: { flex: 1, minWidth: 0, gap: 3 },
-  heroEyebrow: {
-    fontFamily: fonts.bold,
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 1.3,
-    color: 'rgba(255,255,255,0.68)',
-  },
-  heroTitle: {
-    fontFamily: fonts.bold,
-    fontSize: 18,
-    lineHeight: 23,
-    fontWeight: '800',
-    letterSpacing: -0.3,
-    color: '#FFFFFF',
-  },
-  heroText: { fontSize: 11.5, lineHeight: 17, color: 'rgba(255,255,255,0.76)' },
 
   venueActionCard: { gap: spacing.md },
   venueActionTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },

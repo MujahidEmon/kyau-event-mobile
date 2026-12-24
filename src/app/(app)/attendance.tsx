@@ -27,7 +27,6 @@ export default function AttendanceHistoryScreen() {
         <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle}>My attendance</Text>
-          <Text style={styles.topSub}>Events you checked in to</Text>
         </View>
       </View>
 

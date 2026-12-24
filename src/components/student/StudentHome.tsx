@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Image,
   Platform,
@@ -12,7 +12,7 @@ import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { useAuth } from '@/auth/context';
 import { eventsApi, notificationsApi, registrationsApi } from '@/api/endpoints';
 import { Button } from '@/components/ui/Button';
@@ -21,7 +21,9 @@ import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen } from '@/components/ui/Screen';
 import { EmptyState, ErrorState } from '@/components/ui/States';
-import { SkeletonEventCards } from '@/components/ui/Skeleton';
+import { SkeletonEventCards, SkeletonHeroCard } from '@/components/ui/Skeleton';
+import { UserAvatar } from '@/components/ui/UserAvatar';
+import { NotificationPanel } from '@/components/notifications/NotificationPanel';
 import {
   EventCard,
   coverGradient,
@@ -32,7 +34,6 @@ import { colors, fonts, glass, radii, spacing } from '@/theme';
 import {
   formatCurrency,
   formatDateTime,
-  initials,
   titleCase,
 } from '@/lib/format';
 import { useNow } from '@/hooks/use-now';
@@ -41,6 +42,7 @@ import {
   clearRegistrationDraft,
   listRegistrationDrafts,
 } from '@/lib/registration-drafts';
+import { syncOfflineTickets } from '@/lib/offline-tickets';
 import type { EventSummary, RegistrationSummary } from '@/types/api';
 
 const LOGO = require('@/assets/images/logo.png');
@@ -173,7 +175,11 @@ function FeaturedEventCard({
           <View style={styles.featuredPill}>
             <View style={[styles.statusDot, { backgroundColor: open ? '#6FF2A6' : '#F3C1B5' }]} />
             <Text style={styles.featuredPillText}>
-              {open ? 'Registration open' : titleCase(event.status)}
+              {open
+                ? 'Registration open'
+                : seatsLeft === 0 && event.status === 'PUBLISHED'
+                  ? 'Full'
+                  : titleCase(event.status)}
             </Text>
           </View>
         </View>
@@ -233,6 +239,8 @@ export function StudentHome() {
   const { isTwoPane } = useFoldableLayout();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [visibleEvents, setVisibleEvents] = useState(8);
 
   const canParticipate = canAny([
     'registration:read_self',
@@ -267,13 +275,26 @@ export function StudentHome() {
     queryKey: ['notifications', 'unread'],
     queryFn: () => notificationsApi.list({ read: 'false', limit: 1 }),
   });
+  const assignmentsQuery = useQuery({
+    queryKey: ['my-assignments'],
+    queryFn: () => eventsApi.myAssignments(),
+    enabled: Boolean(me),
+  });
 
   const events = useMemo<EventSummary[]>(() => eventsQuery.data?.data ?? [], [eventsQuery.data]);
   const registrations = useMemo<RegistrationSummary[]>(
     () => registrationsQuery.data?.data ?? [],
     [registrationsQuery.data],
   );
+  const assignments = useMemo<any[]>(
+    () => assignmentsQuery.data?.data ?? [],
+    [assignmentsQuery.data],
+  );
   const unread = unreadQuery.data?.meta?.unread ?? 0;
+
+  useEffect(() => {
+    if (registrationsQuery.data) void syncOfflineTickets(registrationsQuery.data.data);
+  }, [registrationsQuery.data]);
 
   const categories = useMemo(() => {
     const names = new Set<string>();
@@ -317,39 +338,8 @@ export function StudentHome() {
   const showDiscovery = !search.trim() && category === 'All';
   const featuredEvent = showDiscovery ? filteredEvents[0] ?? null : null;
   const listEvents = showDiscovery ? filteredEvents.slice(1) : filteredEvents;
-  const ticketsReady = registrations.filter(
-    (registration) => registration.status === 'CONFIRMED',
-  ).length;
-  const shortcuts = [
-    {
-      key: 'tickets',
-      label: 'My tickets',
-      hint: ticketsReady ? `${ticketsReady} ready` : 'QR passes',
-      icon: 'qr-code-outline' as const,
-      route: '/tickets',
-    },
-    {
-      key: 'dashboard',
-      label: 'Dashboard',
-      hint: 'Summary & updates',
-      icon: 'grid-outline' as const,
-      route: '/dashboard',
-    },
-    {
-      key: 'certificates',
-      label: 'Certificates',
-      hint: 'Your achievements',
-      icon: 'ribbon-outline' as const,
-      route: '/certificates',
-    },
-    {
-      key: 'attendance',
-      label: 'Attendance',
-      hint: 'Check-in history',
-      icon: 'checkmark-done-outline' as const,
-      route: '/attendance',
-    },
-  ];
+  const displayedEvents = listEvents.slice(0, visibleEvents);
+  const remainingEvents = listEvents.length - displayedEvents.length;
 
   const firstName = me?.fullName?.split(' ')[0] ?? 'there';
   const hour = new Date().getHours();
@@ -372,6 +362,7 @@ export function StudentHome() {
   const refresh = () => {
     void eventsQuery.refetch();
     if (registrationsQuery.isEnabled) void registrationsQuery.refetch();
+    void assignmentsQuery.refetch();
     void unreadQuery.refetch();
     if (draftsQuery.isEnabled) void draftsQuery.refetch();
   };
@@ -384,74 +375,39 @@ export function StudentHome() {
   return (
     <Screen
       withTabBar
+      header={
+        <View style={styles.header}>
+          <View style={styles.headerCopy}>
+            <Text style={styles.greeting}>
+              {greeting}, {firstName}
+            </Text>
+          </View>
+          <View style={styles.headerActions}>
+            <PressableScale
+              pressedScale={0.92}
+              onPress={() => setNotificationsOpen(true)}
+              style={styles.glassButton}
+              accessibilityRole="button"
+              accessibilityLabel="Notifications"
+            >
+              <Ionicons name="notifications-outline" size={19} color="#FFFFFF" />
+              {unread > 0 ? <View style={styles.unreadDot} /> : null}
+            </PressableScale>
+            <PressableScale
+              pressedScale={0.92}
+              onPress={() => router.push('/profile')}
+              style={styles.avatar}
+              accessibilityRole="button"
+              accessibilityLabel="Profile"
+            >
+              <UserAvatar fullName={me?.fullName} mediaId={me?.avatarMediaId} />
+            </PressableScale>
+          </View>
+        </View>
+      }
       refreshing={eventsQuery.isRefetching || registrationsQuery.isRefetching}
       onRefresh={refresh}
     >
-      <View style={styles.header}>
-        <View style={styles.headerCopy}>
-          <Text style={styles.eyebrow}>KYAU CAMPUS EVENTS</Text>
-          <Text style={styles.greeting}>
-            {greeting}, {firstName}
-          </Text>
-          <Text style={styles.headerSub}>Discover what’s happening around campus.</Text>
-        </View>
-        <View style={styles.headerActions}>
-          <PressableScale
-            pressedScale={0.92}
-            onPress={() => router.push('/alerts')}
-            style={styles.glassButton}
-            accessibilityRole="button"
-            accessibilityLabel="Notifications"
-          >
-            <Ionicons name="notifications-outline" size={20} color={colors.ink} />
-            {unread > 0 ? <View style={styles.unreadDot} /> : null}
-          </PressableScale>
-          <PressableScale
-            pressedScale={0.92}
-            onPress={() => router.push('/profile')}
-            style={styles.avatar}
-            accessibilityRole="button"
-            accessibilityLabel="Profile"
-          >
-            <Text style={styles.avatarText}>{initials(me?.fullName)}</Text>
-          </PressableScale>
-        </View>
-      </View>
-
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <View style={styles.sectionTitleWrap}>
-            <Text style={styles.sectionEyebrow}>YOUR SPACE</Text>
-            <Text style={styles.sectionTitle}>Quick access</Text>
-          </View>
-        </View>
-        <View style={styles.shortcutGrid}>
-          {shortcuts.map((shortcut) => (
-            <PressableScale
-              key={shortcut.key}
-              pressedScale={0.975}
-              onPress={() => router.push(shortcut.route as never)}
-              style={styles.shortcutTile}
-              accessibilityRole="button"
-              accessibilityLabel={`${shortcut.label}. ${shortcut.hint}`}
-            >
-              <View style={styles.shortcutIcon}>
-                <Ionicons name={shortcut.icon} size={18} color={colors.brandStrong} />
-              </View>
-              <View style={styles.shortcutCopy}>
-                <Text style={styles.shortcutTitle} numberOfLines={1}>
-                  {shortcut.label}
-                </Text>
-                <Text style={styles.shortcutHint} numberOfLines={1}>
-                  {shortcut.hint}
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={15} color={colors.ink4} />
-            </PressableScale>
-          ))}
-        </View>
-      </View>
-
       {activeDraft || upcomingRegistration ? (
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
@@ -513,6 +469,38 @@ export function StudentHome() {
               }
             />
           ) : null}
+        </View>
+      ) : null}
+
+      {assignments.length > 0 ? (
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <View style={styles.sectionTitleWrap}>
+              <Text style={styles.sectionEyebrow}>YOUR DUTIES</Text>
+              <Text style={styles.sectionTitle}>Event roles</Text>
+            </View>
+          </View>
+          <PressableScale
+            pressedScale={0.985}
+            onPress={() => router.push('/my-roles' as never)}
+            style={styles.dutyCard}
+            accessibilityRole="button"
+            accessibilityLabel={`Open my ${assignments.length} event roles`}
+          >
+            <View style={styles.dutyIcon}>
+              <Ionicons name="id-card-outline" size={19} color={colors.brandStrong} />
+            </View>
+            <View style={styles.dutyCopy}>
+              <Text style={styles.dutyTitle}>
+                {assignments.length} assigned event role{assignments.length === 1 ? '' : 's'}
+              </Text>
+              <Text style={styles.dutyText} numberOfLines={2}>
+                Open your operational tools for scanning, registrations, payments, committees and
+                other assigned duties.
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={17} color={colors.ink4} />
+          </PressableScale>
         </View>
       ) : null}
 
@@ -581,7 +569,10 @@ export function StudentHome() {
         ) : null}
 
         {eventsQuery.isLoading ? (
-          <SkeletonEventCards count={2} />
+          <View style={styles.loadingFeed}>
+            <SkeletonHeroCard height={240} />
+            <SkeletonEventCards count={2} />
+          </View>
         ) : eventsQuery.isError ? (
           <Card>
             <ErrorState
@@ -604,20 +595,18 @@ export function StudentHome() {
             />
           </Card>
         ) : (
-          <>
+          <Animated.View entering={FadeIn.duration(220)} style={styles.discoveryFeed}>
             {featuredEvent ? (
               <View style={styles.subSection}>
                 <View style={styles.subHeader}>
                   <Text style={styles.subEyebrow}>FEATURED</Text>
                   <Text style={styles.subTitle}>Don’t miss this one</Text>
                 </View>
-                <Animated.View entering={FadeInDown.duration(380)}>
-                  <FeaturedEventCard
-                    event={featuredEvent}
-                    now={now}
-                    onPress={() => router.push(`/event/${featuredEvent.id}` as never)}
-                  />
-                </Animated.View>
+                <FeaturedEventCard
+                  event={featuredEvent}
+                  now={now}
+                  onPress={() => router.push(`/event/${featuredEvent.id}` as never)}
+                />
               </View>
             ) : null}
 
@@ -634,10 +623,9 @@ export function StudentHome() {
                   </Text>
                 </View>
                 <View style={[styles.eventList, isTwoPane && styles.eventListWide]}>
-                  {listEvents.map((event, index) => (
-                    <Animated.View
+                  {displayedEvents.map((event) => (
+                    <View
                       key={event.id}
-                      entering={FadeInDown.delay(Math.min(index * 55, 330)).duration(340)}
                       style={isTwoPane ? styles.eventCellWide : undefined}
                     >
                       <EventCard
@@ -646,53 +634,56 @@ export function StudentHome() {
                         onPress={() => router.push(`/event/${event.id}` as never)}
                         actionLabel="View event"
                       />
-                    </Animated.View>
+                    </View>
                   ))}
                 </View>
+                {remainingEvents > 0 ? (
+                  <Button
+                    label={`Show ${Math.min(8, remainingEvents)} more`}
+                    variant="secondary"
+                    size="sm"
+                    fullWidth
+                    onPress={() => setVisibleEvents((count) => count + 8)}
+                  />
+                ) : null}
               </View>
             ) : null}
-          </>
+          </Animated.View>
         )}
       </View>
+
+      <NotificationPanel visible={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
-  headerCopy: { flex: 1, minWidth: 0, gap: 3 },
-  eyebrow: {
-    fontFamily: fonts.bold,
-    fontSize: 9.5,
-    fontWeight: '800',
-    letterSpacing: 1.4,
-    color: colors.brandStrong,
-  },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  headerCopy: { flex: 1, minWidth: 0, justifyContent: 'center' },
   greeting: {
     fontFamily: fonts.bold,
-    fontSize: 25,
-    lineHeight: 30,
+    fontSize: 23,
+    lineHeight: 28,
     fontWeight: '800',
-    letterSpacing: -0.6,
-    color: colors.ink,
+    letterSpacing: -0.5,
+    color: '#FFFFFF',
   },
-  headerSub: { fontSize: 12, color: colors.ink3 },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingTop: 4 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   glassButton: {
     width: 42,
     height: 42,
-    borderRadius: 15,
+    borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: glass.surfaceStrong,
+    backgroundColor: 'rgba(255,255,255,0.16)',
     borderWidth: 1,
-    borderColor: glass.border,
+    borderColor: 'rgba(255,255,255,0.28)',
     position: 'relative',
   },
   unreadDot: {
     position: 'absolute',
-    top: 9,
-    right: 10,
+    top: 8,
+    right: 9,
     width: 8,
     height: 8,
     borderRadius: 4,
@@ -703,18 +694,13 @@ const styles = StyleSheet.create({
   avatar: {
     width: 42,
     height: 42,
-    borderRadius: 15,
+    borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(8,63,32,0.9)',
+    backgroundColor: 'rgba(255,255,255,0.18)',
     borderWidth: 1,
-    borderColor: glass.border,
-  },
-  avatarText: {
-    fontFamily: fonts.bold,
-    fontSize: 12.5,
-    fontWeight: '800',
-    color: '#FFFFFF',
+    borderColor: 'rgba(255,255,255,0.32)',
+    overflow: 'hidden',
   },
   searchBar: {
     flexDirection: 'row',
@@ -767,6 +753,23 @@ const styles = StyleSheet.create({
   },
   categoryChipTextActive: { color: '#FFFFFF' },
   draftCard: { gap: spacing.md },
+  dutyCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.md,
+  },
+  dutyIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    backgroundColor: colors.brandWash,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dutyCopy: { flex: 1, minWidth: 0, gap: 2 },
+  dutyTitle: { fontFamily: fonts.bold, fontSize: 13.5, fontWeight: '700', color: colors.ink },
+  dutyText: { fontSize: 11.5, lineHeight: 16.5, color: colors.ink3 },
   draftRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   draftIcon: {
     width: 42,
@@ -903,6 +906,8 @@ const styles = StyleSheet.create({
   passCtaText: { fontSize: 11.5, fontWeight: '800', color: '#FFFFFF' },
 
   section: { gap: spacing.md },
+  loadingFeed: { gap: spacing.lg },
+  discoveryFeed: { gap: spacing.md },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -1053,33 +1058,6 @@ const styles = StyleSheet.create({
   eventList: { gap: spacing.lg },
   eventListWide: { flexDirection: 'row', flexWrap: 'wrap' },
   eventCellWide: { flexBasis: '48%', flexGrow: 1, minWidth: 0 },
-
-  shortcutGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
-  shortcutTile: {
-    flexBasis: '47%',
-    flexGrow: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderRadius: radii.xl,
-    backgroundColor: glass.surface,
-    borderWidth: 1,
-    borderColor: glass.border,
-  },
-  shortcutIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: glass.brandTint,
-    borderWidth: 1,
-    borderColor: glass.brandBorder,
-  },
-  shortcutCopy: { flex: 1, minWidth: 0, gap: 1 },
-  shortcutTitle: { fontSize: 12.5, fontWeight: '800', color: colors.ink },
-  shortcutHint: { fontSize: 10, color: colors.ink3 },
 
   subSection: { gap: spacing.sm },
   subHeader: { gap: 1, marginTop: 2 },

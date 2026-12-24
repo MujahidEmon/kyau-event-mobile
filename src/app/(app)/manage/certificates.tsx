@@ -75,22 +75,14 @@ function CertificateConfigEditor({
   const [enabled, setEnabled] = useState(Boolean(initial.enabled));
   const [title, setTitle] = useState(initial.title ?? 'Certificate of Participation');
   const [bodyTemplate, setBodyTemplate] = useState(initial.bodyTemplate ?? '');
-  const [minAttendance, setMinAttendance] = useState(
-    String(initial.minAttendancePercentage ?? 0),
-  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const save = async () => {
     if (saving) return;
     const trimmedTitle = title.trim();
-    const min = Number(minAttendance);
     if (trimmedTitle.length < 2) {
       setError('Certificate title must be at least 2 characters.');
-      return;
-    }
-    if (!Number.isFinite(min) || min < 0 || min > 100) {
-      setError('Minimum attendance must be between 0 and 100.');
       return;
     }
     setError(null);
@@ -99,7 +91,7 @@ function CertificateConfigEditor({
       await certificatesApi.saveConfig(eventId, {
         enabled,
         title: trimmedTitle,
-        minAttendancePercentage: Math.round(min),
+        minAttendancePercentage: initial.minAttendancePercentage ?? 100,
         ...(bodyTemplate.trim() ? { bodyTemplate: bodyTemplate.trim() } : {}),
       });
       toast.ok('Certificate configuration saved.');
@@ -129,7 +121,7 @@ function CertificateConfigEditor({
       </View>
       <Text style={styles.hintText}>
         {enabled
-          ? 'Certificates are enabled for eligible participants.'
+          ? 'Certificates are enabled. Only attendees with recorded check-in receive them.'
           : 'Certificates are disabled for this event.'}
       </Text>
       <TextField
@@ -145,13 +137,10 @@ function CertificateConfigEditor({
         placeholder="This is to certify that ..."
         multiline
       />
-      <TextField
-        label="Minimum attendance percentage"
-        value={minAttendance}
-        onChangeText={setMinAttendance}
-        keyboardType="numeric"
-        hint="0 means attendance is not required unless the event mandates attendance."
-      />
+      <Text style={styles.hintText}>
+        Participants who attend and check in will receive a PDF certificate by email when the
+        organizer sends certificates after the event is completed.
+      </Text>
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
       <Button
         label="Save certificate settings"
@@ -303,9 +292,6 @@ function EventCertificates({ eventId }: { eventId: string }) {
         <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle}>Certificates</Text>
-          <Text style={styles.topSub} numberOfLines={1}>
-            {eventQuery.data?.title ?? 'Event certificates'}
-          </Text>
         </View>
       </View>
 

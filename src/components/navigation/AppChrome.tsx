@@ -36,7 +36,9 @@ import {
   type PrimaryTab,
 } from '@/navigation/config';
 import { useFoldableLayout } from '@/foldable/use-foldable-layout';
+import { GlassBackdrop } from '@/components/ui/GlassBackdrop';
 import { PressableScale } from '@/components/ui/PressableScale';
+import { NotificationPanel } from '@/components/notifications/NotificationPanel';
 import { QuickMenu } from './QuickMenu';
 
 const LOGO = require('@/assets/images/logo.png');
@@ -59,9 +61,6 @@ function isTabActive(pathname: string, tab: PrimaryTab, tabs: PrimaryTab[]): boo
       pathname.startsWith('/manage/event/')
     );
   }
-  if (tab.route === '/manage/approvals') {
-    return pathname === '/manage/approvals' || pathname.startsWith('/manage/approvals/');
-  }
   if (tab.route === '/manage') {
     const claimedByDedicatedTab = tabs.some((other) => {
       if (other.key === 'manage') return false;
@@ -71,9 +70,6 @@ function isTabActive(pathname: string, tab: PrimaryTab, tabs: PrimaryTab[]): boo
           pathname.startsWith('/manage/events/') ||
           pathname.startsWith('/manage/event/')
         );
-      }
-      if (other.route === '/manage/approvals') {
-        return pathname === '/manage/approvals' || pathname.startsWith('/manage/approvals/');
       }
       return false;
     });
@@ -240,16 +236,12 @@ export function AppChrome({ children }: { children?: ReactNode }) {
   const isExpanded = useRail;
   const blurTargetRef = useRef<ComponentRef<typeof View>>(null);
   const [quickPath, setQuickPath] = useState<string | null>(null);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const quickOpen = quickPath === pathname;
 
   const tabs = useMemo(() => getPrimaryTabs(me), [me]);
 
   const closeQuick = useCallback(() => setQuickPath(null), []);
-
-  const navigate = (route: string) => {
-    setQuickPath(null);
-    router.replace(route as never);
-  };
 
   const toggleQuick = () => {
     if (Platform.OS !== 'web') {
@@ -263,7 +255,8 @@ export function AppChrome({ children }: { children?: ReactNode }) {
     if (Platform.OS !== 'web') {
       void Haptics.selectionAsync().catch(() => {});
     }
-    if (!isTabActive(pathname, tab, tabs)) router.replace(tab.route as never);
+    // Returns to the open tab, closing any page above it, instead of rebuilding it.
+    if (!isTabActive(pathname, tab, tabs)) router.dismissTo(tab.route as never);
   };
 
   useEffect(() => {
@@ -280,11 +273,14 @@ export function AppChrome({ children }: { children?: ReactNode }) {
   const safeBottom = Math.max(insets.bottom, 0);
   const navBottom = Math.max(safeBottom, 8) + 6;
   const bottomOffset = isExpanded ? safeBottom + 88 : navBottom + TAB_BAR_HEIGHT;
-  const showBack = pathname !== '/' && pathname !== '/index';
+  const showBack =
+    pathname !== '/' && pathname !== '/index' && pathname !== '/profile';
+  const focusMode =
+    pathname === '/manage/events/new' || /^\/manage\/event\/[^/]+\/edit$/.test(pathname);
   const handleBack = () => {
     setQuickPath(null);
     if (router.canGoBack()) router.back();
-    else router.replace('/' as never);
+    else router.dismissTo('/' as never);
   };
 
   return (
@@ -321,7 +317,7 @@ export function AppChrome({ children }: { children?: ReactNode }) {
               <CenterLogoButton open={quickOpen} onPress={toggleQuick} compact />
               <PressableScale
                 pressedScale={0.9}
-                onPress={() => navigate('/alerts')}
+                onPress={() => setNotificationsOpen(true)}
                 style={styles.railItem}
                 accessibilityRole="button"
                 accessibilityLabel="Alerts"
@@ -331,20 +327,22 @@ export function AppChrome({ children }: { children?: ReactNode }) {
             </View>
           </View>
           <BlurTargetView ref={blurTargetRef} style={styles.expandedContent}>
+            <GlassBackdrop />
             {children ?? <Slot />}
           </BlurTargetView>
         </View>
       ) : (
         <>
           <BlurTargetView ref={blurTargetRef} style={styles.compactContent}>
+            <GlassBackdrop />
             {children ?? <Slot />}
           </BlurTargetView>
+          {!focusMode ? (
           <View pointerEvents="box-none" style={[styles.navWrap, { bottom: navBottom }]}>
             <View style={styles.tabbar}>
-              {Platform.OS !== 'web' ? (
+              {Platform.OS === 'ios' ? (
                 <BlurView
                   blurTarget={blurTargetRef}
-                  blurMethod="dimezisBlurView"
                   intensity={46}
                   tint="light"
                   pointerEvents="none"
@@ -373,6 +371,7 @@ export function AppChrome({ children }: { children?: ReactNode }) {
               </View>
             </View>
           </View>
+          ) : null}
         </>
       )}
 
@@ -400,6 +399,8 @@ export function AppChrome({ children }: { children?: ReactNode }) {
         blurTargetRef={blurTargetRef}
         bottomOffset={bottomOffset}
       />
+
+      <NotificationPanel visible={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
     </View>
   );
 }

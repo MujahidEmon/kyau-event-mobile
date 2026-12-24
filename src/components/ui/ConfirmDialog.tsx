@@ -78,13 +78,13 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                 label={snapshot.cancelLabel ?? 'Cancel'}
                 variant="secondary"
                 onPress={() => settle(false)}
-                style={styles.action}
+                style={[styles.action, styles.cancelButton]}
               />
               <Button
                 label={snapshot.confirmLabel ?? 'Confirm'}
                 variant={snapshot.danger ? 'danger' : 'primary'}
                 onPress={() => settle(true)}
-                style={styles.action}
+                style={[styles.action, snapshot.danger && styles.dangerButton]}
               />
             </View>
           </>
@@ -102,25 +102,34 @@ export function useConfirm(): ConfirmFn {
 
 const styles = StyleSheet.create({
   iconWrap: {
-    width: 52,
-    height: 52,
-    borderRadius: 18,
+    width: 56,
+    height: 56,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: glass.border,
   },
   iconBrand: { backgroundColor: glass.brandTint, borderColor: glass.brandBorder },
-  iconDanger: { backgroundColor: 'rgba(175,52,32,0.12)', borderColor: 'rgba(175,52,32,0.18)' },
-  copy: { gap: 5 },
+  iconDanger: { backgroundColor: 'rgba(175,52,32,0.14)', borderColor: 'rgba(175,52,32,0.26)' },
+  copy: { gap: 6 },
   title: {
     fontFamily: fonts.bold,
-    fontSize: 19,
+    fontSize: 20,
+    lineHeight: 25,
     fontWeight: '800',
     letterSpacing: -0.3,
     color: colors.ink,
   },
-  message: { fontSize: 12.5, lineHeight: 19, color: colors.ink3 },
-  actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
+  message: { fontSize: 13, lineHeight: 19.5, color: colors.ink2 },
+  actions: { flexDirection: 'row', gap: 10, marginTop: spacing.xs },
   action: { flex: 1 },
+  cancelButton: {
+    backgroundColor: '#FFFFFF',
+    borderColor: colors.brandBorder,
+  },
+  dangerButton: {
+    backgroundColor: 'rgba(175,52,32,0.16)',
+    borderColor: 'rgba(175,52,32,0.36)',
+  },
 });

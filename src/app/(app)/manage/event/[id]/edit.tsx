@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { eventsApi } from '@/api/endpoints';
 import { useAuth } from '@/auth/context';
+import { isSuperAdminUser } from '@/permissions';
 import { EventForm } from '@/components/events/EventForm';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -13,7 +14,7 @@ export default function EditEventScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const eventId = Array.isArray(id) ? id[0] : id;
   const router = useRouter();
-  const { canForEvent } = useAuth();
+  const { me, canForEvent } = useAuth();
 
   const eventQuery = useQuery({
     queryKey: ['event', eventId],
@@ -49,7 +50,11 @@ export default function EditEventScreen() {
         <Card>
           <AccessDeniedState
             title="Editing is not available to you"
-            message="Editing this event requires the event:update permission for its department or assignment."
+            message={
+              isSuperAdminUser(me)
+                ? 'A Super Admin can approve or reject this event. Only its own team can edit it.'
+                : 'Editing this event requires the event:update permission for its department or assignment.'
+            }
             onBack={() => router.back()}
           />
         </Card>

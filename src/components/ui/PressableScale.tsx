@@ -16,8 +16,7 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const PRESS_SPRING = { damping: 14, stiffness: 300, mass: 0.45 };
 const RELEASE_SPRING = { damping: 16, stiffness: 220, mass: 0.55 };
 
-interface PressableScaleProps
-  extends Omit<PressableProps, 'style' | 'children'> {
+interface PressableScaleProps extends Omit<PressableProps, 'style' | 'children'> {
   style?: StyleProp<ViewStyle>;
   pressedScale?: number;
   children?: ReactNode;

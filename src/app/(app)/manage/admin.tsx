@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { categoriesApi, departmentsApi, usersApi } from '@/api/endpoints';
@@ -8,7 +9,9 @@ import { useAuth } from '@/auth/context';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { ChipSelect } from '@/components/ui/ChipSelect';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
+import { GlassModal } from '@/components/ui/GlassModal';
 import { Screen } from '@/components/ui/Screen';
 import { EmptyState, ErrorState } from '@/components/ui/States';
 import { SkeletonList } from '@/components/ui/Skeleton';
@@ -20,16 +23,22 @@ import { initials, statusTone, titleCase } from '@/lib/format';
 type AdminTab = 'users' | 'departments' | 'categories';
 
 export default function AdminConfigScreen() {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
   const { can } = useAuth();
 
   const canReadUsers = can('user:read_dept') || can('user:create');
+  const canCreateUser = can('user:create');
   const canDeactivateUser = can('user:deactivate');
-  const canReadDepartments = can('department:read') || can('department:update');
+  const canReadDepartments =
+    can('department:read') || can('department:update') || can('department:create');
+  const canCreateDepartment = can('department:create');
+  const canUpdateDepartment = can('department:update');
   const canDeactivateDepartment = can('department:deactivate');
   const canUpdateCategories = can('category:update') || can('category:create');
+  const canCreateCategory = can('category:create');
 
   const tabs: { key: AdminTab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
     ...(canReadUsers ? [{ key: 'users' as const, label: 'Users', icon: 'people-outline' as const }] : []),
@@ -44,6 +53,11 @@ export default function AdminConfigScreen() {
   const [tab, setTab] = useState<AdminTab>(tabs[0]?.key ?? 'users');
   const [userSearch, setUserSearch] = useState('');
   const [processingId, setProcessingId] = useState<string | null>(null);
+  const [departmentModal, setDepartmentModal] = useState<{ open: boolean; department: any | null }>({
+    open: false,
+    department: null,
+  });
+  const [categoryModal, setCategoryModal] = useState(false);
 
   const usersQuery = useQuery({
     queryKey: ['admin-users', userSearch],
@@ -140,8 +154,31 @@ export default function AdminConfigScreen() {
         <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle}>Administration</Text>
-          <Text style={styles.topSub}>Users, departments and categories</Text>
         </View>
+        {tab === 'users' && canCreateUser ? (
+          <Button
+            label="Add"
+            size="sm"
+            icon="add-outline"
+            onPress={() => router.push('/manage/admin/user/new' as never)}
+          />
+        ) : null}
+        {tab === 'departments' && canCreateDepartment ? (
+          <Button
+            label="Add"
+            size="sm"
+            icon="add-outline"
+            onPress={() => setDepartmentModal({ open: true, department: null })}
+          />
+        ) : null}
+        {tab === 'categories' && canCreateCategory ? (
+          <Button
+            label="Add"
+            size="sm"
+            icon="add-outline"
+            onPress={() => setCategoryModal(true)}
+          />
+        ) : null}
       </View>
 
       {tabs.length === 0 ? (
@@ -240,18 +277,28 @@ export default function AdminConfigScreen() {
                             ))}
                           </View>
                         ) : null}
-                        {canDeactivateUser ? (
+                        <View style={styles.cardActions}>
                           <Button
-                            label={activeUser ? 'Deactivate' : 'Activate'}
-                            variant={activeUser ? 'danger' : 'secondary'}
+                            label="Edit & roles"
+                            variant="secondary"
                             size="sm"
-                            icon={activeUser ? 'close-circle-outline' : 'checkmark-circle-outline'}
-                            loading={busy}
-                            disabled={busy}
-                            onPress={() => void toggleUserStatus(user)}
+                            icon="create-outline"
+                            onPress={() => router.push(`/manage/admin/user/${user.id}` as never)}
                             style={styles.actionButton}
                           />
-                        ) : null}
+                          {canDeactivateUser ? (
+                            <Button
+                              label={activeUser ? 'Deactivate' : 'Activate'}
+                              variant={activeUser ? 'danger' : 'secondary'}
+                              size="sm"
+                              icon={activeUser ? 'close-circle-outline' : 'checkmark-circle-outline'}
+                              loading={busy}
+                              disabled={busy}
+                              onPress={() => void toggleUserStatus(user)}
+                              style={styles.actionButton}
+                            />
+                          ) : null}
+                        </View>
                       </Card>
                     );
                   })}
@@ -294,17 +341,31 @@ export default function AdminConfigScreen() {
                           tone={statusTone(department.status)}
                         />
                       </View>
-                      {canDeactivateDepartment ? (
-                        <Button
-                          label={activeDept ? 'Deactivate' : 'Activate'}
-                          variant={activeDept ? 'danger' : 'secondary'}
-                          size="sm"
-                          icon={activeDept ? 'close-circle-outline' : 'checkmark-circle-outline'}
-                          loading={busy}
-                          disabled={busy}
-                          onPress={() => void toggleDepartmentStatus(department)}
-                          style={styles.actionButton}
-                        />
+                      {canUpdateDepartment || canDeactivateDepartment ? (
+                        <View style={styles.cardActions}>
+                          {canUpdateDepartment ? (
+                            <Button
+                              label="Edit"
+                              variant="secondary"
+                              size="sm"
+                              icon="create-outline"
+                              onPress={() => setDepartmentModal({ open: true, department })}
+                              style={styles.actionButton}
+                            />
+                          ) : null}
+                          {canDeactivateDepartment ? (
+                            <Button
+                              label={activeDept ? 'Deactivate' : 'Activate'}
+                              variant={activeDept ? 'danger' : 'secondary'}
+                              size="sm"
+                              icon={activeDept ? 'close-circle-outline' : 'checkmark-circle-outline'}
+                              loading={busy}
+                              disabled={busy}
+                              onPress={() => void toggleDepartmentStatus(department)}
+                              style={styles.actionButton}
+                            />
+                          ) : null}
+                        </View>
                       ) : null}
                     </Card>
                   );
@@ -356,7 +417,194 @@ export default function AdminConfigScreen() {
           ) : null}
         </>
       )}
+
+      {departmentModal.open ? (
+        <DepartmentModal
+          department={departmentModal.department}
+          onClose={() => setDepartmentModal({ open: false, department: null })}
+          onSaved={() => {
+            setDepartmentModal({ open: false, department: null });
+            void queryClient.invalidateQueries({ queryKey: ['admin-departments'] });
+            void queryClient.invalidateQueries({ queryKey: ['departments'] });
+          }}
+        />
+      ) : null}
+
+      {categoryModal ? (
+        <CategoryModal
+          onClose={() => setCategoryModal(false)}
+          onSaved={() => {
+            setCategoryModal(false);
+            void queryClient.invalidateQueries({ queryKey: ['admin-categories'] });
+            void queryClient.invalidateQueries({ queryKey: ['categories'] });
+          }}
+        />
+      ) : null}
     </Screen>
+  );
+}
+
+const APPROVED_CATEGORIES = [
+  'Seminar',
+  'Workshop',
+  'Conference',
+  'Training Session',
+  'Department Tour',
+  'Cultural Program',
+];
+
+function DepartmentModal({
+  department,
+  onClose,
+  onSaved,
+}: {
+  department: any | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const toast = useToast();
+  const editing = Boolean(department?.id);
+  const [name, setName] = useState(department?.name ?? '');
+  const [code, setCode] = useState(department?.code ?? '');
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const save = async () => {
+    if (saving) return;
+    if (name.trim().length < 2) {
+      setError('Department name must be at least 2 characters.');
+      return;
+    }
+    if (!/^[A-Za-z0-9-]{2,16}$/.test(code.trim())) {
+      setError('Code must be 2–16 letters, digits or hyphens.');
+      return;
+    }
+    setError(null);
+    setSaving(true);
+    try {
+      if (editing) {
+        await departmentsApi.update(department.id, { name: name.trim(), code: code.trim() });
+      } else {
+        await departmentsApi.create({ name: name.trim(), code: code.trim() });
+      }
+      toast.ok(editing ? 'Department updated.' : 'Department created.');
+      onSaved();
+    } catch (err) {
+      setError(describeError(err, 'Could not save the department.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <GlassModal visible onClose={onClose} variant="sheet" closeOnBackdrop={!saving}>
+      <View style={styles.modalHeader}>
+        <View style={styles.modalIcon}>
+          <Ionicons name="business-outline" size={20} color={colors.brandStrong} />
+        </View>
+        <View style={styles.modalHeaderCopy}>
+          <Text style={styles.modalTitle}>{editing ? 'Edit department' : 'New department'}</Text>
+          <Text style={styles.modalSub}>Status is managed separately.</Text>
+        </View>
+        <Pressable onPress={onClose} style={styles.modalClose}>
+          <Ionicons name="close" size={18} color={colors.ink2} />
+        </Pressable>
+      </View>
+      <ScrollView
+        style={styles.modalScroll}
+        contentContainerStyle={styles.modalForm}
+        keyboardShouldPersistTaps="handled"
+      >
+        <TextField
+          label="Department name *"
+          value={name}
+          onChangeText={setName}
+          placeholder="e.g. Computer Science and Engineering"
+        />
+        <TextField
+          label="Short code *"
+          value={code}
+          onChangeText={setCode}
+          placeholder="e.g. CSE"
+          autoCapitalize="characters"
+          hint="2–16 letters, digits or hyphens."
+        />
+        {error ? <Text style={styles.errorText}>{error}</Text> : null}
+        <Button
+          label={editing ? 'Save department' : 'Create department'}
+          icon="checkmark-outline"
+          loading={saving}
+          disabled={saving}
+          fullWidth
+          onPress={() => void save()}
+        />
+      </ScrollView>
+    </GlassModal>
+  );
+}
+
+function CategoryModal({
+  onClose,
+  onSaved,
+}: {
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const toast = useToast();
+  const [name, setName] = useState(APPROVED_CATEGORIES[0]);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const save = async () => {
+    if (saving) return;
+    setError(null);
+    setSaving(true);
+    try {
+      await categoriesApi.create({ name });
+      toast.ok('Category created.');
+      onSaved();
+    } catch (err) {
+      setError(describeError(err, 'Could not create the category.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <GlassModal visible onClose={onClose} variant="sheet" closeOnBackdrop={!saving}>
+      <View style={styles.modalHeader}>
+        <View style={styles.modalIcon}>
+          <Ionicons name="grid-outline" size={20} color={colors.brandStrong} />
+        </View>
+        <View style={styles.modalHeaderCopy}>
+          <Text style={styles.modalTitle}>New category</Text>
+          <Text style={styles.modalSub}>Only university-approved categories may be created.</Text>
+        </View>
+        <Pressable onPress={onClose} style={styles.modalClose}>
+          <Ionicons name="close" size={18} color={colors.ink2} />
+        </Pressable>
+      </View>
+      <View style={styles.modalForm}>
+        <ChipSelect
+          label="Approved category"
+          value={name}
+          onChange={setName}
+          options={APPROVED_CATEGORIES.map((category) => ({
+            value: category,
+            label: category,
+          }))}
+        />
+        {error ? <Text style={styles.errorText}>{error}</Text> : null}
+        <Button
+          label="Create category"
+          icon="checkmark-outline"
+          loading={saving}
+          disabled={saving}
+          fullWidth
+          onPress={() => void save()}
+        />
+      </View>
+    </GlassModal>
   );
 }
 
@@ -416,5 +664,29 @@ const styles = StyleSheet.create({
   name: { fontFamily: fonts.bold, fontSize: 13.5, fontWeight: '700', color: colors.ink },
   sub: { fontSize: 11.5, color: colors.ink3 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
-  actionButton: { alignSelf: 'flex-start' },
+  cardActions: { flexDirection: 'row', gap: spacing.sm },
+  actionButton: { flex: 1 },
+  modalHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.md },
+  modalIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: colors.brandWash,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalHeaderCopy: { flex: 1, minWidth: 0, gap: 2 },
+  modalTitle: { fontFamily: fonts.bold, fontSize: 17, fontWeight: '800', color: colors.ink },
+  modalSub: { fontSize: 11.5, color: colors.ink3 },
+  modalClose: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface2,
+  },
+  modalScroll: { maxHeight: '76%' },
+  modalForm: { gap: spacing.md, paddingBottom: spacing.lg },
+  errorText: { fontSize: 12, lineHeight: 17, color: colors.badInk, fontWeight: '600' },
 });

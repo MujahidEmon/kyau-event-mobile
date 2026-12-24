@@ -9,6 +9,8 @@ export interface RegistrationDraft {
   consent: boolean;
   paymentMethod: string;
   paymentInfo: string;
+  /** Missing on drafts saved by older versions of the app. */
+  paymentReference?: string;
   paymentProof: UploadedFileRef | null;
   updatedAt: number;
 }

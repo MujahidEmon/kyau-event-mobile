@@ -8,6 +8,7 @@ import { useAuth } from '@/auth/context';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { MediaImage } from '@/components/ui/MediaImage';
 import { Screen } from '@/components/ui/Screen';
 import { AccessDeniedState, EmptyState, ErrorState } from '@/components/ui/States';
 import { SkeletonList } from '@/components/ui/Skeleton';
@@ -19,9 +20,6 @@ import type { EventSummary } from '@/types/api';
 const STATUS_FILTERS = [
   { key: 'ALL', label: 'All' },
   { key: 'DRAFT', label: 'Draft' },
-  { key: 'PENDING_HOD_APPROVAL', label: 'HOD pending' },
-  { key: 'PENDING_SUPER_ADMIN_APPROVAL', label: 'Final pending' },
-  { key: 'APPROVED', label: 'Approved' },
   { key: 'PUBLISHED', label: 'Published' },
   { key: 'COMPLETED', label: 'Completed' },
 ];
@@ -37,6 +35,7 @@ export default function ManageEventsScreen() {
   ]);
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [search, setSearch] = useState('');
+  const [visibleCount, setVisibleCount] = useState(20);
 
   const eventsQuery = useQuery({
     queryKey: ['events', 'managed', 'manage-list'],
@@ -55,6 +54,8 @@ export default function ManageEventsScreen() {
     });
   }, [eventsQuery.data, statusFilter, search]);
 
+  const visibleEvents = events.slice(0, visibleCount);
+  const remainingCount = events.length - visibleEvents.length;
   const canCreate = can('event:create');
 
   if (!canAccessEvents) {
@@ -80,7 +81,6 @@ export default function ManageEventsScreen() {
         <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle}>Events</Text>
-          <Text style={styles.topSub}>Create, edit and manage events</Text>
         </View>
         {canCreate ? (
           <Button
@@ -136,7 +136,7 @@ export default function ManageEventsScreen() {
               search || statusFilter !== 'ALL'
                 ? 'Try another filter or search term.'
                 : canCreate
-                  ? 'Create your first event draft to get started.'
+                  ? 'Create your first event to get started.'
                   : 'Events you can manage will appear here.'
             }
             actionLabel={canCreate && !search && statusFilter === 'ALL' ? 'Create event' : undefined}
@@ -148,15 +148,21 @@ export default function ManageEventsScreen() {
           />
         </Card>
       ) : (
-        <View style={styles.list}>
-          {events.map((event: EventSummary) => (
+        <>
+          <View style={styles.list}>
+            {visibleEvents.map((event: EventSummary) => (
             <Pressable
               key={event.id}
               onPress={() => router.push(`/manage/event/${event.id}` as never)}
               style={({ pressed }) => [styles.card, pressed && { transform: [{ scale: 0.985 }] }]}
             >
               <View style={styles.cardIcon}>
-                <Ionicons name="calendar-outline" size={20} color={colors.brandStrong} />
+                <MediaImage
+                  mediaId={event.coverMediaId}
+                  fallback={
+                    <Ionicons name="calendar-outline" size={20} color={colors.brandStrong} />
+                  }
+                />
               </View>
               <View style={styles.cardBody}>
                 <Text style={styles.cardTitle} numberOfLines={2}>
@@ -178,8 +184,18 @@ export default function ManageEventsScreen() {
               </View>
               <Ionicons name="chevron-forward" size={19} color={colors.ink4} />
             </Pressable>
-          ))}
-        </View>
+            ))}
+          </View>
+          {remainingCount > 0 ? (
+            <Button
+              label={`Show ${Math.min(20, remainingCount)} more events`}
+              variant="secondary"
+              size="sm"
+              fullWidth
+              onPress={() => setVisibleCount((count) => count + 20)}
+            />
+          ) : null}
+        </>
       )}
     </Screen>
   );
@@ -238,6 +254,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.brandWash,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   cardBody: { flex: 1, minWidth: 0, gap: 3 },
   cardTitle: { fontFamily: fonts.bold, fontSize: 14, fontWeight: '700', color: colors.ink },

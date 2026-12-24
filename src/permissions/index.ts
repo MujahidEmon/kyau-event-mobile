@@ -70,7 +70,6 @@ export const STAFF_PERMISSION_KEYS = [
   'registration:read_participant_data',
   'registration:approve',
   'registration:reject',
-  'registration:waitlist',
   'registration:export',
   'payment:read_assigned',
   'payment:verify',
@@ -120,13 +119,52 @@ export const STAFF_PERMISSION_KEYS = [
 
 export function isStaffUser(me: Me | null | undefined): boolean {
   if (!me) return false;
-  return hasAnyPermission(me.permissions, [...STAFF_PERMISSION_KEYS]);
+  const roleNames = (me.roles ?? []).map((role) => role.name);
+  if (
+    roleNames.some((name) =>
+      ['SUPER_ADMIN', 'ADMIN', 'DEPT_ADMIN', 'FACULTY', 'ORGANIZER'].includes(name),
+    )
+  ) {
+    return true;
+  }
+  // Classify by account/department scope only. Event-scoped duties assigned to
+  // a student or faculty-staff member must not replace the participant home.
+  const global = me.scopes?.global ?? [];
+  if (hasAnyPermission(global, [...STAFF_PERMISSION_KEYS])) return true;
+  for (const granted of Object.values(me.scopes?.departments ?? {})) {
+    if (hasAnyPermission(granted, [...STAFF_PERMISSION_KEYS])) return true;
+  }
+  return false;
+}
+
+export const ASSIGNABLE_ACCOUNT_ROLE_NAMES = [
+  'SUPER_ADMIN',
+  'ADMIN',
+  'DEPT_ADMIN',
+  'FACULTY',
+  'FACULTY_STAFF',
+  'STUDENT',
+  'GUEST',
+] as const;
+
+export function isAssignableAccountRole(role: { name?: string } | null | undefined): boolean {
+  return Boolean(role?.name && (ASSIGNABLE_ACCOUNT_ROLE_NAMES as readonly string[]).includes(role.name));
+}
+
+export function isOrganizerAssignment(
+  assignment: any,
+  eventId?: string | null,
+): boolean {
+  if (!assignment) return false;
+  if (eventId && assignment.eventId && assignment.eventId !== eventId) return false;
+  if (['ORGANIZER', 'EVENT_ORGANIZER'].includes(assignment.assignmentType)) return true;
+  const permissions: string[] = assignment.effectivePermissions ?? [];
+  return hasPermission(permissions, 'event:update') || hasPermission(permissions, '*');
 }
 
 export const PARTICIPANT_PERMISSION_KEYS = [
   'registration:create_self',
   'registration:read_self',
-  'registration:cancel_self',
   'payment:submit_self',
   'payment:read_self',
   'certificate:read_self',

@@ -10,14 +10,15 @@ import {
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { eventsApi } from '@/api/endpoints';
 import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen } from '@/components/ui/Screen';
 import { EmptyState, ErrorState } from '@/components/ui/States';
-import { SkeletonEventCards } from '@/components/ui/Skeleton';
+import { SkeletonChips, SkeletonEventCards } from '@/components/ui/Skeleton';
 import { EventCard } from '@/components/events/EventCard';
 import { colors, fonts, glass, radii, spacing } from '@/theme';
 import { useNow } from '@/hooks/use-now';
@@ -32,6 +33,7 @@ export default function EventsBrowseScreen() {
   const { isTwoPane } = useFoldableLayout();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
+  const [visibleCount, setVisibleCount] = useState(20);
 
   const eventsQuery = useQuery({
     queryKey: ['events', 'public', 'browse'],
@@ -74,11 +76,17 @@ export default function EventsBrowseScreen() {
     });
   }, [events, search, category]);
 
+  const visibleEvents = useMemo(
+    () => filteredEvents.slice(0, visibleCount),
+    [filteredEvents, visibleCount],
+  );
+  const remainingCount = filteredEvents.length - visibleEvents.length;
+
   const sections = useMemo(() => {
     const weekEnd = now > 0 ? now + WEEK_MS : 0;
     const thisWeek: EventSummary[] = [];
     const comingUp: EventSummary[] = [];
-    filteredEvents.forEach((event) => {
+    visibleEvents.forEach((event) => {
       const start = new Date(event.startAt).getTime();
       if (weekEnd > 0 && !Number.isNaN(start) && start <= weekEnd) thisWeek.push(event);
       else comingUp.push(event);
@@ -96,15 +104,13 @@ export default function EventsBrowseScreen() {
       });
     }
     return result;
-  }, [filteredEvents, now]);
+  }, [visibleEvents, now]);
 
   const hasFilters = Boolean(search.trim()) || category !== 'All';
   const clearFilters = () => {
     setSearch('');
     setCategory('All');
   };
-
-  let itemIndex = 0;
 
   return (
     <Screen
@@ -114,9 +120,7 @@ export default function EventsBrowseScreen() {
     >
       <View style={styles.pageHeader}>
         <View style={styles.headerText}>
-          <Text style={styles.eyebrow}>EVENT DIRECTORY</Text>
           <Text style={styles.pageTitle}>Events</Text>
-          <Text style={styles.pageSub}>Browse everything happening around campus</Text>
         </View>
         <Badge
           label={`${filteredEvents.length} event${filteredEvents.length === 1 ? '' : 's'}`}
@@ -182,7 +186,10 @@ export default function EventsBrowseScreen() {
       ) : null}
 
       {eventsQuery.isLoading ? (
-        <SkeletonEventCards count={3} />
+        <View style={styles.section}>
+          <SkeletonChips count={4} />
+          <SkeletonEventCards count={3} />
+        </View>
       ) : eventsQuery.isError ? (
         <Card>
           <ErrorState
@@ -205,23 +212,20 @@ export default function EventsBrowseScreen() {
           />
         </Card>
       ) : (
-        sections.map((section) => (
-          <View key={section.key} style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <View style={styles.sectionTitleWrap}>
-                <Text style={styles.sectionEyebrow}>{section.eyebrow}</Text>
-                <Text style={styles.sectionTitle}>{section.title}</Text>
+        <Animated.View entering={FadeIn.duration(220)} style={styles.feed}>
+          {sections.map((section) => (
+            <View key={section.key} style={styles.section}>
+              <View style={styles.sectionHeader}>
+                <View style={styles.sectionTitleWrap}>
+                  <Text style={styles.sectionEyebrow}>{section.eyebrow}</Text>
+                  <Text style={styles.sectionTitle}>{section.title}</Text>
+                </View>
+                <Badge label={`${section.data.length}`} tone="quiet" dot={false} />
               </View>
-              <Badge label={`${section.data.length}`} tone="quiet" dot={false} />
-            </View>
-            <View style={[styles.eventList, isTwoPane && styles.eventListWide]}>
-              {section.data.map((event) => {
-                const index = itemIndex;
-                itemIndex += 1;
-                return (
-                  <Animated.View
+              <View style={[styles.eventList, isTwoPane && styles.eventListWide]}>
+                {section.data.map((event) => (
+                  <View
                     key={event.id}
-                    entering={FadeInDown.delay(Math.min(index * 45, 300)).duration(320)}
                     style={isTwoPane ? styles.eventCellWide : undefined}
                   >
                     <EventCard
@@ -230,12 +234,21 @@ export default function EventsBrowseScreen() {
                       onPress={() => router.push(`/event/${event.id}` as never)}
                       actionLabel="View event"
                     />
-                  </Animated.View>
-                );
-              })}
+                  </View>
+                ))}
+              </View>
             </View>
-          </View>
-        ))
+          ))}
+          {remainingCount > 0 ? (
+            <Button
+              label={`Show ${Math.min(20, remainingCount)} more events`}
+              variant="secondary"
+              size="sm"
+              fullWidth
+              onPress={() => setVisibleCount((count) => count + 20)}
+            />
+          ) : null}
+        </Animated.View>
       )}
     </Screen>
   );
@@ -312,6 +325,7 @@ const styles = StyleSheet.create({
   categoryChipText: { fontSize: 12, fontWeight: '700', color: colors.ink2 },
   categoryChipTextActive: { color: '#FFFFFF' },
   section: { gap: spacing.md },
+  feed: { gap: spacing.lg },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'flex-end',

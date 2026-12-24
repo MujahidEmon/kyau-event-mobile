@@ -1,9 +1,9 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { useAuth } from '@/auth/context';
 import {
   attendanceApi,
@@ -21,11 +21,12 @@ import {
   ErrorState,
 } from '@/components/ui/States';
 import { SkeletonDashboard } from '@/components/ui/Skeleton';
+import { UserAvatar } from '@/components/ui/UserAvatar';
+import { NotificationPanel } from '@/components/notifications/NotificationPanel';
 import { UpcomingPass } from '@/components/student/StudentHome';
 import { colors, fonts, glass, radii, spacing } from '@/theme';
 import {
   formatDateTime,
-  initials,
   statusTone,
   titleCase,
 } from '@/lib/format';
@@ -109,6 +110,7 @@ export default function StudentDashboardScreen() {
   const { me, canAny } = useAuth();
   const now = useNow();
   const { isTwoPane } = useFoldableLayout();
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const canParticipate = canAny([
     'registration:read_self',
     'registration:create_self',
@@ -183,10 +185,6 @@ export default function StudentDashboardScreen() {
   const recentUpdates = notifications.slice(0, 2);
   const unread = notificationsQuery.data?.meta?.unread ?? 0;
 
-  const firstName = me?.fullName?.split(' ')[0] ?? 'there';
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-
   const refreshing =
     registrationsQuery.isRefetching ||
     attendanceQuery.isRefetching ||
@@ -224,9 +222,7 @@ export default function StudentDashboardScreen() {
       <Screen withTabBar onRefresh={refresh} refreshing={refreshing}>
         <View style={styles.pageHeader}>
           <View style={styles.headerText}>
-            <Text style={styles.eyebrow}>STUDENT HUB</Text>
             <Text style={styles.pageTitle}>Dashboard</Text>
-            <Text style={styles.pageSub}>Your quick campus event snapshot.</Text>
           </View>
         </View>
         <Card>
@@ -241,18 +237,15 @@ export default function StudentDashboardScreen() {
 
   return (
     <Screen withTabBar refreshing={refreshing} onRefresh={refresh}>
+      <Animated.View entering={FadeIn.duration(220)} style={styles.screenBody}>
       <View style={styles.pageHeader}>
         <View style={styles.headerText}>
-          <Text style={styles.eyebrow}>STUDENT HUB</Text>
           <Text style={styles.pageTitle}>Dashboard</Text>
-          <Text style={styles.pageSub}>
-            {greeting}, {firstName} — your campus snapshot.
-          </Text>
         </View>
         <View style={styles.headerActions}>
           <PressableScale
             pressedScale={0.92}
-            onPress={() => router.push('/alerts')}
+            onPress={() => setNotificationsOpen(true)}
             style={styles.glassButton}
             accessibilityRole="button"
             accessibilityLabel="Notifications"
@@ -267,12 +260,12 @@ export default function StudentDashboardScreen() {
             accessibilityRole="button"
             accessibilityLabel="Profile"
           >
-            <Text style={styles.avatarText}>{initials(me?.fullName)}</Text>
+            <UserAvatar fullName={me?.fullName} mediaId={me?.avatarMediaId} />
           </PressableScale>
         </View>
       </View>
 
-      <Animated.View entering={FadeInDown.duration(320)} style={styles.section}>
+      <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <View style={styles.sectionTitleWrap}>
             <Text style={styles.sectionEyebrow}>UP NEXT</Text>
@@ -313,9 +306,9 @@ export default function StudentDashboardScreen() {
             />
           </Card>
         )}
-      </Animated.View>
+      </View>
 
-      <Animated.View entering={FadeInDown.delay(60).duration(340)} style={styles.section}>
+      <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <View style={styles.sectionTitleWrap}>
             <Text style={styles.sectionEyebrow}>AT A GLANCE</Text>
@@ -353,7 +346,7 @@ export default function StudentDashboardScreen() {
             icon="time-outline"
             label="Pending"
             value={pendingCount}
-            hint={pendingCount ? 'Payment or approval' : 'All caught up'}
+            hint={pendingCount ? 'Payment or confirmation' : 'All caught up'}
             onPress={() => router.push('/tickets')}
           />
           <SummaryTile
@@ -364,9 +357,9 @@ export default function StudentDashboardScreen() {
             onPress={() => router.push('/attendance')}
           />
         </View>
-      </Animated.View>
+      </View>
 
-      <Animated.View entering={FadeInDown.delay(110).duration(340)} style={styles.section}>
+      <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <View style={styles.sectionTitleWrap}>
             <Text style={styles.sectionEyebrow}>SHORTCUTS</Text>
@@ -396,12 +389,12 @@ export default function StudentDashboardScreen() {
             icon="notifications-outline"
             label="Alerts"
             hint={unread ? `${unread} unread update${unread === 1 ? '' : 's'}` : 'You are caught up'}
-            onPress={() => router.push('/alerts')}
+            onPress={() => setNotificationsOpen(true)}
           />
         </View>
-      </Animated.View>
+      </View>
 
-      <Animated.View entering={FadeInDown.delay(160).duration(340)} style={styles.section}>
+      <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <View style={styles.sectionTitleWrap}>
             <Text style={styles.sectionEyebrow}>ACTIVITY</Text>
@@ -470,9 +463,9 @@ export default function StudentDashboardScreen() {
             ))}
           </Card>
         )}
-      </Animated.View>
+      </View>
 
-      <Animated.View entering={FadeInDown.delay(200).duration(340)} style={styles.section}>
+      <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <View style={styles.sectionTitleWrap}>
             <Text style={styles.sectionEyebrow}>LATEST</Text>
@@ -482,7 +475,7 @@ export default function StudentDashboardScreen() {
             label="View all"
             variant="ghost"
             size="sm"
-            onPress={() => router.push('/alerts')}
+            onPress={() => setNotificationsOpen(true)}
           />
         </View>
         {recentUpdates.length === 0 ? (
@@ -501,7 +494,7 @@ export default function StudentDashboardScreen() {
                   {index > 0 ? <View style={styles.divider} /> : null}
                   <PressableScale
                     pressedScale={0.985}
-                    onPress={() => router.push('/alerts')}
+                    onPress={() => setNotificationsOpen(true)}
                     style={[styles.updateRow, unreadItem && styles.updateRowUnread]}
                     accessibilityRole="button"
                     accessibilityLabel={item.title}
@@ -531,12 +524,16 @@ export default function StudentDashboardScreen() {
             })}
           </Card>
         )}
+      </View>
       </Animated.View>
+
+      <NotificationPanel visible={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  screenBody: { gap: spacing.lg },
   pageHeader: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -586,18 +583,13 @@ const styles = StyleSheet.create({
   avatar: {
     width: 42,
     height: 42,
-    borderRadius: 15,
+    borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(8,63,32,0.9)',
     borderWidth: 1,
     borderColor: glass.border,
-  },
-  avatarText: {
-    fontFamily: fonts.bold,
-    fontSize: 12.5,
-    fontWeight: '800',
-    color: '#FFFFFF',
+    overflow: 'hidden',
   },
 
   section: { gap: spacing.md },

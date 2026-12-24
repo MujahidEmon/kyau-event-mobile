@@ -18,6 +18,8 @@ import {
   isParticipantPermission,
 } from '@/permissions';
 import { unregisterCurrentPushToken } from '@/notifications/push';
+import { clearMediaCache } from '@/components/ui/MediaImage';
+import { clearOfflineTickets } from '@/lib/offline-tickets';
 import { tokenStore } from './token-store';
 import type { Me } from '@/types/api';
 
@@ -82,6 +84,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setSessionExpiredHandler(() => {
+      void clearOfflineTickets();
+      void clearMediaCache();
       setMe(null);
       setStatus('anonymous');
     });
@@ -122,6 +126,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Local sign-out must still complete.
     }
     tokenStore.beginLogout();
+    await clearOfflineTickets();
+    void clearMediaCache();
     queryClient.clear();
     setMe(null);
     setStatus('anonymous');

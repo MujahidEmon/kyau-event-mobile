@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { eventsApi, registrationsApi } from '@/api/endpoints';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { eventsApi, registrationsApi, reportsApi } from '@/api/endpoints';
 import { describeError } from '@/api/errors';
 import { useAuth } from '@/auth/context';
+import { ReportPdfButton } from '@/components/reports/ReportPdfButton';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -15,8 +16,13 @@ import { SkeletonList } from '@/components/ui/Skeleton';
 import { TextField } from '@/components/ui/TextField';
 import { useToast } from '@/components/ui/Toast';
 import { StaffEventPicker } from '@/components/staff/StaffEventPicker';
+import { LoadMore } from '@/components/ui/LoadMore';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { mergePages, nextPageParam } from '@/lib/pages';
+import { paymentNoteText } from '@/lib/payment';
 import { colors, fonts, radii, spacing } from '@/theme';
 import { formatCurrency, formatDate, initials, statusTone, titleCase } from '@/lib/format';
+import { saveAndShareCsv } from '@/lib/download';
 import type { RegistrationSummary } from '@/types/api';
 
 const STATUS_FILTERS = [
@@ -25,6 +31,15 @@ const STATUS_FILTERS = [
   { key: 'APPROVED', label: 'Approved' },
   { key: 'CONFIRMED', label: 'Confirmed' },
   { key: 'REJECTED', label: 'Rejected' },
+];
+const PAYMENT_FILTERS = [
+  { key: 'ALL', label: 'Any payment' },
+  { key: 'UNPAID', label: 'Unpaid' },
+  { key: 'SUBMITTED', label: 'Submitted' },
+  { key: 'UNDER_REVIEW', label: 'Under review' },
+  { key: 'VERIFIED', label: 'Verified' },
+  { key: 'REJECTED', label: 'Rejected' },
+  { key: 'RESUBMISSION_REQUIRED', label: 'Resubmit' },
 ];
 
 export default function ManageRegistrationsScreen() {
@@ -76,7 +91,10 @@ function EventRegistrations({ eventId }: { eventId: string }) {
   const { canForEvent } = useAuth();
 
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [paymentFilter, setPaymentFilter] = useState('ALL');
+  const [exporting, setExporting] = useState(false);
   const [search, setSearch] = useState('');
+  const query = useDebouncedValue(search.trim());
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [rejectTarget, setRejectTarget] = useState<RegistrationSummary | null>(null);
   const [rejecting, setRejecting] = useState(false);
@@ -86,21 +104,52 @@ function EventRegistrations({ eventId }: { eventId: string }) {
     queryFn: () => eventsApi.detail(eventId),
   });
 
-  const registrationsQuery = useQuery({
-    queryKey: ['registrations', 'event', eventId, statusFilter, search],
-    queryFn: () =>
+  const registrationsQuery = useInfiniteQuery({
+    queryKey: ['registrations', 'event', eventId, statusFilter, paymentFilter, query],
+    initialPageParam: 1,
+    getNextPageParam: nextPageParam,
+    queryFn: ({ pageParam }) =>
       registrationsApi.forEvent(eventId, {
+        page: pageParam,
         limit: 50,
         ...(statusFilter !== 'ALL' ? { status: statusFilter } : {}),
-        ...(search.trim() ? { q: search.trim() } : {}),
+        ...(paymentFilter !== 'ALL' ? { paymentStatus: paymentFilter } : {}),
+        ...(query ? { q: query } : {}),
       }),
   });
 
   const departmentId = eventQuery.data?.departmentId ?? null;
   const canApprove = canForEvent('registration:approve', eventId, departmentId);
   const canReject = canForEvent('registration:reject', eventId, departmentId);
+  const canExport = canForEvent('report:export', eventId, departmentId);
 
-  const registrations = registrationsQuery.data?.data ?? [];
+  const exportCsv = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const result = await reportsApi.exportParticipantsCsv(eventId, {
+        ...(statusFilter !== 'ALL' ? { status: statusFilter } : {}),
+        ...(paymentFilter !== 'ALL' ? { paymentStatus: paymentFilter } : {}),
+        ...(search.trim() ? { q: search.trim() } : {}),
+      });
+      await saveAndShareCsv(
+        result.bytes,
+        `registrations-${eventId.slice(0, 8)}.csv`,
+        'Export registrations CSV',
+      );
+      if (result.truncated) {
+        toast.warn(`Export capped at ${result.totalRows} total rows.`);
+      } else {
+        toast.ok('Registrations CSV ready to share.');
+      }
+    } catch (error) {
+      toast.error(describeError(error, 'Could not export registrations CSV.'));
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const registrations = mergePages(registrationsQuery.data?.pages);
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ['registrations'] });
@@ -152,16 +201,31 @@ function EventRegistrations({ eventId }: { eventId: string }) {
         <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle}>Registrations</Text>
-          <Text style={styles.topSub} numberOfLines={1}>
-            {eventQuery.data?.title ?? 'Event registrations'}
-          </Text>
         </View>
+        {canExport ? (
+          <Button
+            label={exporting ? '…' : 'Export'}
+            size="sm"
+            variant="secondary"
+            icon="download-outline"
+            loading={exporting}
+            disabled={exporting}
+            onPress={() => void exportCsv()}
+          />
+        ) : null}
         <Badge
-          label={`${registrationsQuery.data?.meta?.total ?? registrations.length} total`}
+          label={`${registrationsQuery.data?.pages[0]?.meta?.total ?? registrations.length} total`}
           tone="quiet"
           dot={false}
         />
       </View>
+
+      <ReportPdfButton
+        kind="participants"
+        eventId={eventId}
+        departmentId={departmentId}
+        label="Download participants PDF"
+      />
 
       <TextField
         placeholder="Search participant name, ID or email"
@@ -189,6 +253,23 @@ function EventRegistrations({ eventId }: { eventId: string }) {
         })}
       </View>
 
+      <View style={styles.chips}>
+        {PAYMENT_FILTERS.map((item) => {
+          const active = paymentFilter === item.key;
+          return (
+            <Pressable
+              key={item.key}
+              onPress={() => setPaymentFilter(item.key)}
+              style={[styles.chip, active && styles.chipActive]}
+            >
+              <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                {item.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
       {registrationsQuery.isLoading ? (
         <SkeletonList rows={4} />
       ) : registrationsQuery.isError ? (
@@ -204,16 +285,19 @@ function EventRegistrations({ eventId }: { eventId: string }) {
             icon="people-outline"
             title="No registrations match"
             message={
-              search
-                ? 'Try a different search or status filter.'
+              search || statusFilter !== 'ALL' || paymentFilter !== 'ALL'
+                ? 'Try a different search or filter.'
                 : 'Registrations will appear here when participants sign up.'
             }
-            actionLabel={search || statusFilter !== 'ALL' ? 'Clear filters' : undefined}
+            actionLabel={
+              search || statusFilter !== 'ALL' || paymentFilter !== 'ALL' ? 'Clear filters' : undefined
+            }
             onAction={
-              search || statusFilter !== 'ALL'
+              search || statusFilter !== 'ALL' || paymentFilter !== 'ALL'
                 ? () => {
                     setSearch('');
                     setStatusFilter('ALL');
+                    setPaymentFilter('ALL');
                   }
                 : undefined
             }
@@ -226,10 +310,12 @@ function EventRegistrations({ eventId }: { eventId: string }) {
             const latestPayment = registration.latestPayment;
             const busy = processingId === registration.id;
             const showApprove = canApprove && ['PENDING', 'WAITLISTED'].includes(registration.status);
+            // Verified payments are not refunded, so the server keeps those seats.
             const showReject =
-              canReject && ['PENDING', 'APPROVED', 'WAITLISTED'].includes(registration.status);
-            const noteText =
-              latestPayment?.note ?? latestPayment?.referenceRaw ?? latestPayment?.referenceNormalized;
+              canReject &&
+              ['PENDING', 'APPROVED', 'WAITLISTED'].includes(registration.status) &&
+              registration.paymentStatus !== 'VERIFIED';
+            const noteText = paymentNoteText(latestPayment);
             return (
               <Card key={registration.id} style={styles.regCard}>
                 <View style={styles.regTop}>
@@ -326,6 +412,11 @@ function EventRegistrations({ eventId }: { eventId: string }) {
               </Card>
             );
           })}
+          <LoadMore
+            shown={registrations.length}
+            total={registrationsQuery.data?.pages[0]?.meta?.total}
+            query={registrationsQuery}
+          />
         </View>
       )}
 

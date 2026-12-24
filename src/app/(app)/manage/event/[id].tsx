@@ -3,18 +3,22 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-import { eventsApi } from '@/api/endpoints';
+import { certificatesApi, eventsApi } from '@/api/endpoints';
 import { describeError } from '@/api/errors';
 import { useAuth } from '@/auth/context';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { useConfirm } from '@/components/ui/ConfirmDialog';
+import { DateTimeField } from '@/components/ui/DateTimeField';
+import { GlassModal } from '@/components/ui/GlassModal';
 import { ReasonModal } from '@/components/ui/ReasonModal';
 import { Screen } from '@/components/ui/Screen';
 import { ErrorState } from '@/components/ui/States';
 import { SkeletonDetail } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { colors, fonts, radii, spacing } from '@/theme';
+import { isHodAccount, isSuperAdminUser } from '@/permissions';
 import {
   formatCurrency,
   formatDateTime,
@@ -22,7 +26,9 @@ import {
   titleCase,
 } from '@/lib/format';
 
-type ReasonAction = 'reject' | 'cancel' | null;
+type ReasonAction = 'cancel' | 'hod_reject' | 'reject' | null;
+
+const AWAITING_FINAL_APPROVAL = ['PENDING_SUPER_ADMIN_APPROVAL', 'SUBMITTED'];
 
 const EDITABLE = [
   'DRAFT',
@@ -56,10 +62,17 @@ export default function ManageEventDetailScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const toast = useToast();
-  const { canForEvent, canAnyForEvent } = useAuth();
+  const confirm = useConfirm();
+  const { me, canForEvent, canAnyForEvent } = useAuth();
 
   const [processingAction, setProcessingAction] = useState<string | null>(null);
   const [reasonAction, setReasonAction] = useState<ReasonAction>(null);
+  const [sendingCertificates, setSendingCertificates] = useState(false);
+  const [windowOpen, setWindowOpen] = useState(false);
+  const [windowOpenAt, setWindowOpenAt] = useState<Date | null>(null);
+  const [windowCloseAt, setWindowCloseAt] = useState<Date | null>(null);
+  const [windowError, setWindowError] = useState<string | null>(null);
+  const [savingWindow, setSavingWindow] = useState(false);
 
   const eventQuery = useQuery({
     queryKey: ['event', eventId],
@@ -70,6 +83,21 @@ export default function ManageEventDetailScreen() {
     queryKey: ['event-history', eventId],
     queryFn: () => eventsApi.statusHistory(String(eventId), { limit: 50 }),
     enabled: Boolean(eventId),
+  });
+
+  const certEvent = eventQuery.data;
+  const canSendCertificate = Boolean(
+    certEvent &&
+      me?.id &&
+      certEvent.createdById === me.id &&
+      certEvent.status === 'COMPLETED' &&
+      certEvent.certificateConfig?.enabled &&
+      canForEvent('certificate:issue', certEvent.id, certEvent.departmentId ?? null),
+  );
+  const eligibleQuery = useQuery({
+    queryKey: ['certificate-eligible', eventId],
+    queryFn: () => certificatesApi.listEligible(String(eventId), { limit: 100 }),
+    enabled: Boolean(eventId) && canSendCertificate,
   });
 
   const event = eventQuery.data;
@@ -87,27 +115,26 @@ export default function ManageEventDetailScreen() {
   const canHodApprove = Boolean(
     event &&
       status === 'PENDING_HOD_APPROVAL' &&
+      isHodAccount(me) &&
+      event.createdById !== me?.id &&
       canForEvent('event:hod_approve', eventId, departmentId),
   );
   const canHodReject = Boolean(
     event &&
       status === 'PENDING_HOD_APPROVAL' &&
+      isHodAccount(me) &&
+      event.createdById !== me?.id &&
       canForEvent('event:hod_reject', eventId, departmentId),
   );
-  const canFinalApprove = Boolean(
-    event &&
-      ['PENDING_SUPER_ADMIN_APPROVAL', 'SUBMITTED'].includes(status) &&
-      canForEvent('event:approve', eventId, departmentId),
+  const awaitingMyFinalDecision = Boolean(
+    event && AWAITING_FINAL_APPROVAL.includes(status) && event.createdById !== me?.id,
   );
-  const canFinalReject = Boolean(
-    event &&
-      ['PENDING_SUPER_ADMIN_APPROVAL', 'SUBMITTED'].includes(status) &&
-      canForEvent('event:reject', eventId, departmentId),
-  );
+  const canFinalApprove =
+    awaitingMyFinalDecision && canForEvent('event:approve', eventId, departmentId);
+  const canFinalReject =
+    awaitingMyFinalDecision && canForEvent('event:reject', eventId, departmentId);
   const canPublish = Boolean(
-    event &&
-      status === 'APPROVED' &&
-      canForEvent('event:publish', eventId, departmentId),
+    event && status === 'APPROVED' && canForEvent('event:publish', eventId, departmentId),
   );
   const canComplete = Boolean(
     event &&
@@ -178,12 +205,11 @@ export default function ManageEventDetailScreen() {
     const action = reasonAction;
     setProcessingAction(action);
     try {
-      if (action === 'reject') {
-        if (status === 'PENDING_HOD_APPROVAL') {
-          await eventsApi.hodReject(event.id, reason);
-        } else {
-          await eventsApi.reject(event.id, reason);
-        }
+      if (action === 'hod_reject') {
+        await eventsApi.hodReject(event.id, reason);
+        toast.ok('Event rejected by HOD.');
+      } else if (action === 'reject') {
+        await eventsApi.reject(event.id, reason);
         toast.ok('Event rejected.');
       } else {
         await eventsApi.cancel(event.id, reason);
@@ -199,6 +225,89 @@ export default function ManageEventDetailScreen() {
     }
   };
 
+  const eligibleAttendees = (eligibleQuery.data?.data ?? []) as {
+    registrationId: string;
+    alreadyIssued: boolean;
+  }[];
+  const pendingCertificates = eligibleAttendees.filter((row) => !row.alreadyIssued);
+  const certifiedCount = eligibleAttendees.length - pendingCertificates.length;
+
+  const sendCertificates = async () => {
+    if (sendingCertificates) return;
+    const confirmed = await confirm({
+      title: 'Send certificate',
+      message:
+        pendingCertificates.length > 0
+          ? `Email a PDF certificate to ${pendingCertificates.length} attendee${pendingCertificates.length === 1 ? '' : 's'} who attended "${event.title}"?`
+          : `Email a PDF certificate to every attendee who was present at "${event.title}"?`,
+      confirmLabel: 'Send certificate',
+      cancelLabel: 'Cancel',
+      icon: 'ribbon-outline',
+    });
+    if (!confirmed) return;
+    setSendingCertificates(true);
+    try {
+      const result = await certificatesApi.bulkIssue(event.id);
+      const issued = Number(result?.issued ?? 0);
+      toast.ok(
+        issued > 0
+          ? `Sent ${issued} certificate${issued === 1 ? '' : 's'} to attendees.`
+          : 'All attendees already have their certificates.',
+      );
+      void queryClient.invalidateQueries({ queryKey: ['certificates', eventId] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      await eligibleQuery.refetch();
+    } catch (error) {
+      toast.error(describeError(error, 'Could not send certificates.'));
+    } finally {
+      setSendingCertificates(false);
+    }
+  };
+
+  const approveAndPublish = async () => {
+    if (processingAction) return;
+    const confirmed = await confirm({
+      title: 'Approve & publish',
+      message: `Approve "${event.title}"? It will be published immediately and visible to participants. Any linked managed venue will be booked automatically.`,
+      confirmLabel: 'Approve & publish',
+      cancelLabel: 'Cancel',
+      icon: 'shield-checkmark-outline',
+    });
+    if (!confirmed) return;
+    await runAction(
+      'approve',
+      () => eventsApi.approve(event.id),
+      'Event approved and published.',
+    );
+  };
+
+  const saveRegistrationWindow = async () => {
+    if (savingWindow) return;
+    if (!windowCloseAt) {
+      setWindowError('Registration close time is required.');
+      return;
+    }
+    if (windowOpenAt && windowCloseAt.getTime() <= windowOpenAt.getTime()) {
+      setWindowError('Registration must close after it opens.');
+      return;
+    }
+    setWindowError(null);
+    setSavingWindow(true);
+    try {
+      await eventsApi.updateRegistrationWindow(event.id, {
+        ...(windowOpenAt ? { registrationOpenAt: windowOpenAt.toISOString() } : {}),
+        registrationCloseAt: windowCloseAt.toISOString(),
+      });
+      toast.ok('Registration window updated.');
+      setWindowOpen(false);
+      await invalidate();
+    } catch (error) {
+      setWindowError(describeError(error, 'Could not update the registration window.'));
+    } finally {
+      setSavingWindow(false);
+    }
+  };
+
   const hasLifecycleActions =
     canSubmit ||
     canHodApprove ||
@@ -209,6 +318,9 @@ export default function ManageEventDetailScreen() {
     canComplete ||
     canArchive ||
     canCancel;
+
+  const isTourEvent =
+    event.category?.slug === 'department-tour' || event.category?.name === 'Department Tour';
 
   const links = [
     {
@@ -262,6 +374,93 @@ export default function ManageEventDetailScreen() {
         departmentId,
       ),
     },
+    {
+      key: 'certificates',
+      label: 'Certificates',
+      icon: 'ribbon-outline' as const,
+      route: `/manage/certificates?eventId=${event.id}`,
+      allowed: canAnyForEvent(
+        ['certificate:issue', 'certificate:revoke'],
+        event.id,
+        departmentId,
+      ),
+    },
+    {
+      key: 'content',
+      label: 'Sessions, speakers & announcements',
+      icon: 'megaphone-outline' as const,
+      route: `/manage/event/${event.id}/content`,
+      allowed: canAnyForEvent(
+        ['event:update', 'event:read_assigned', 'event:read_dept', 'event:read_any'],
+        event.id,
+        departmentId,
+      ),
+    },
+    {
+      key: 'form',
+      label: 'Registration form',
+      icon: 'list-outline' as const,
+      route: `/manage/event/${event.id}/form`,
+      allowed: canAnyForEvent(['event:update'], event.id, departmentId),
+    },
+    {
+      key: 'attendance',
+      label: 'Attendance roster',
+      icon: 'checkmark-done-outline' as const,
+      route: `/manage/event/${event.id}/attendance`,
+      allowed: canAnyForEvent(
+        [
+          'attendance:read_assigned',
+          'attendance:manual_checkin',
+          'attendance:correct',
+          'attendance:checkin',
+        ],
+        event.id,
+        departmentId,
+      ),
+    },
+    {
+      key: 'committees',
+      label: 'Committees & tasks',
+      icon: 'people-circle-outline' as const,
+      route: `/manage/event/${event.id}/committees`,
+      allowed: canAnyForEvent(
+        [
+          'committee:read_assigned',
+          'committee:manage',
+          'committee:manage_tasks',
+          'committee:update_own_task',
+        ],
+        event.id,
+        departmentId,
+      ),
+    },
+    {
+      key: 'feedback',
+      label: 'Feedback & summary',
+      icon: 'chatbubble-ellipses-outline' as const,
+      route: `/manage/event/${event.id}/feedback`,
+      allowed: canAnyForEvent(
+        ['feedback:read_summary', 'event:update'],
+        event.id,
+        departmentId,
+      ),
+    },
+    ...(isTourEvent
+      ? [
+          {
+            key: 'tour',
+            label: 'Tour planning',
+            icon: 'map-outline' as const,
+            route: `/manage/event/${event.id}/tour`,
+            allowed: canAnyForEvent(
+              ['event:read_dept', 'event:read_assigned', 'event:read_any', 'event:update'],
+              event.id,
+              departmentId,
+            ),
+          },
+        ]
+      : []),
   ].filter((item) => item.allowed);
 
   const history = historyQuery.data?.data ?? [];
@@ -279,9 +478,6 @@ export default function ManageEventDetailScreen() {
         <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle}>Manage event</Text>
-          <Text style={styles.topSub} numberOfLines={1}>
-            {event.title}
-          </Text>
         </View>
         {canEdit ? (
           <Button
@@ -365,9 +561,27 @@ export default function ManageEventDetailScreen() {
               onPress={() => router.push(`/manage/event/${event.id}/edit` as never)}
             />
           ) : null}
+          {canEdit && event.status === 'PUBLISHED' ? (
+            <Button
+              label="Registration window"
+              variant="secondary"
+              icon="calendar-outline"
+              fullWidth
+              onPress={() => {
+                setWindowOpenAt(
+                  event.registrationOpenAt ? new Date(event.registrationOpenAt) : new Date(),
+                );
+                setWindowCloseAt(
+                  event.registrationCloseAt ? new Date(event.registrationCloseAt) : null,
+                );
+                setWindowError(null);
+                setWindowOpen(true);
+              }}
+            />
+          ) : null}
           {canSubmit ? (
             <Button
-              label="Submit for approval"
+              label="Submit event"
               icon="send-outline"
               loading={processingAction === 'submit'}
               disabled={Boolean(processingAction)}
@@ -376,44 +590,50 @@ export default function ManageEventDetailScreen() {
                 void runAction(
                   'submit',
                   () => eventsApi.submitEvent(event.id),
-                  'Event submitted for approval.',
+                  isSuperAdminUser(me)
+                    ? 'Event submitted and published.'
+                    : 'Event submitted.',
                 )
               }
             />
           ) : null}
           {canHodApprove ? (
             <Button
-              label="HOD approve"
+              label="Approve (HOD stage)"
               icon="checkmark-circle-outline"
-              loading={processingAction === 'approve'}
+              loading={processingAction === 'hod_approve'}
               disabled={Boolean(processingAction)}
               fullWidth
               onPress={() =>
                 void runAction(
-                  'approve',
+                  'hod_approve',
                   () => eventsApi.hodApprove(event.id),
-                  'Event approved at HOD stage.',
+                  'Event approved and sent for final approval.',
                 )
               }
+            />
+          ) : null}
+          {canHodReject ? (
+            <Button
+              label="Reject (HOD stage)"
+              variant="danger"
+              icon="close-circle-outline"
+              disabled={Boolean(processingAction)}
+              fullWidth
+              onPress={() => setReasonAction('hod_reject')}
             />
           ) : null}
           {canFinalApprove ? (
             <Button
-              label="Final approve"
+              label="Approve & publish"
               icon="checkmark-circle-outline"
               loading={processingAction === 'approve'}
               disabled={Boolean(processingAction)}
               fullWidth
-              onPress={() =>
-                void runAction(
-                  'approve',
-                  () => eventsApi.approve(event.id),
-                  'Event approved.',
-                )
-              }
+              onPress={() => void approveAndPublish()}
             />
           ) : null}
-          {canHodReject || canFinalReject ? (
+          {canFinalReject ? (
             <Button
               label="Reject event"
               variant="danger"
@@ -426,7 +646,7 @@ export default function ManageEventDetailScreen() {
           {canPublish ? (
             <Button
               label="Publish event"
-              icon="megaphone-outline"
+              icon="send-outline"
               loading={processingAction === 'publish'}
               disabled={Boolean(processingAction)}
               fullWidth
@@ -483,6 +703,55 @@ export default function ManageEventDetailScreen() {
               onPress={() => setReasonAction('cancel')}
             />
           ) : null}
+        </Card>
+      ) : null}
+
+      {canSendCertificate ? (
+        <Card tone="brand" style={styles.card}>
+          <View style={styles.certificateHeader}>
+            <View style={styles.certificateIcon}>
+              <Ionicons name="ribbon-outline" size={20} color={colors.brandStrong} />
+            </View>
+            <View style={styles.certificateHeaderText}>
+              <Text style={styles.sectionHeading}>Certificates</Text>
+              <Text style={styles.certificateSummary}>
+                {eligibleQuery.isLoading
+                  ? 'Checking attendees…'
+                  : eligibleAttendees.length === 0
+                    ? 'No attendees with recorded attendance'
+                    : `${certifiedCount} of ${eligibleAttendees.length} attendee${eligibleAttendees.length === 1 ? '' : 's'} certified`}
+              </Text>
+            </View>
+          </View>
+          <Text style={styles.certificateHelp}>
+            {eligibleAttendees.length > 0
+              ? 'Send a PDF certificate by email to every attendee who was present at this event.'
+              : 'Check in attendees first, then come back here to send their certificates.'}
+          </Text>
+          <Button
+            label={
+              eligibleQuery.isLoading
+                ? 'Checking attendees…'
+                : eligibleAttendees.length === 0
+                  ? 'No attendees to certify'
+                  : pendingCertificates.length === 0
+                    ? 'Certificates sent'
+                    : 'Send certificate'
+            }
+            icon={
+              eligibleAttendees.length > 0 && pendingCertificates.length === 0
+                ? 'checkmark-circle-outline'
+                : 'mail-outline'
+            }
+            loading={sendingCertificates}
+            disabled={
+              sendingCertificates ||
+              eligibleQuery.isLoading ||
+              pendingCertificates.length === 0
+            }
+            fullWidth
+            onPress={() => void sendCertificates()}
+          />
         </Card>
       ) : null}
 
@@ -559,20 +828,78 @@ export default function ManageEventDetailScreen() {
         )}
       </Card>
 
+      <GlassModal
+        visible={windowOpen}
+        onClose={() => {
+          if (!savingWindow) setWindowOpen(false);
+        }}
+        variant="sheet"
+        closeOnBackdrop={!savingWindow}
+      >
+        <View style={styles.windowHeader}>
+          <View style={styles.certificateIcon}>
+            <Ionicons name="calendar-outline" size={20} color={colors.brandStrong} />
+          </View>
+          <View style={styles.windowHeaderText}>
+            <Text style={styles.windowTitle}>Registration window</Text>
+            <Text style={styles.certificateHelp}>
+              Opening must be before closing; closing must be on or before the event starts.
+            </Text>
+          </View>
+          <Pressable
+            onPress={() => {
+              if (!savingWindow) setWindowOpen(false);
+            }}
+            style={styles.windowClose}
+          >
+            <Ionicons name="close" size={18} color={colors.ink2} />
+          </Pressable>
+        </View>
+        <DateTimeField
+          label="Registration opens *"
+          value={windowOpenAt}
+          onChange={setWindowOpenAt}
+          required
+        />
+        <DateTimeField
+          label="Registration closes *"
+          value={windowCloseAt}
+          onChange={setWindowCloseAt}
+          required
+        />
+        {windowError ? <Text style={styles.windowError}>{windowError}</Text> : null}
+        <Button
+          label="Save registration window"
+          icon="checkmark-outline"
+          loading={savingWindow}
+          disabled={savingWindow}
+          fullWidth
+          onPress={() => void saveRegistrationWindow()}
+        />
+      </GlassModal>
+
       <ReasonModal
         visible={Boolean(reasonAction)}
-        title={reasonAction === 'reject' ? 'Reject event' : 'Cancel event'}
+        title={
+          reasonAction === 'hod_reject'
+            ? 'Reject event (HOD stage)'
+            : reasonAction === 'reject'
+              ? 'Reject event'
+              : 'Cancel event'
+        }
         description={
-          reasonAction === 'reject'
-            ? `Tell the organizer why "${event.title}" is being rejected.`
-            : `Cancelling "${event.title}" will revoke its tickets and notify participants.`
+          reasonAction === 'hod_reject'
+            ? `Rejecting "${event.title}" at the HOD stage returns it to the organizer for changes.`
+            : reasonAction === 'reject'
+              ? `Rejecting "${event.title}" returns it to the organizer for changes.`
+              : `Cancelling "${event.title}" will revoke its tickets and notify participants.`
         }
         placeholder={
-          reasonAction === 'reject'
-            ? 'Explain why this event is rejected…'
-            : 'Explain why this event is being cancelled…'
+          reasonAction === 'cancel'
+            ? 'Explain why this event is being cancelled…'
+            : 'Explain why this event is being rejected…'
         }
-        confirmLabel={reasonAction === 'reject' ? 'Reject event' : 'Cancel event'}
+        confirmLabel={reasonAction === 'cancel' ? 'Cancel event' : 'Reject event'}
         minLength={5}
         danger
         loading={Boolean(processingAction)}
@@ -632,6 +959,30 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     color: colors.brandStrong,
   },
+  certificateHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  certificateIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  certificateHeaderText: { flex: 1, minWidth: 0, gap: 2 },
+  certificateSummary: { fontSize: 13, fontWeight: '700', color: colors.ink },
+  certificateHelp: { fontSize: 12, lineHeight: 18, color: colors.ink2 },
+  windowHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.md },
+  windowHeaderText: { flex: 1, minWidth: 0, gap: 2 },
+  windowTitle: { fontFamily: fonts.bold, fontSize: 17, fontWeight: '800', color: colors.ink },
+  windowClose: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface2,
+  },
+  windowError: { fontSize: 12, lineHeight: 17, color: colors.badInk, fontWeight: '600' },
   linkRow: {
     flexDirection: 'row',
     alignItems: 'center',

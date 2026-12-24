@@ -1,10 +1,11 @@
+import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { glass } from '@/theme';
 
-export function GlassBackdrop() {
+export const GlassBackdrop = memo(function GlassBackdrop() {
   return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.root]}>
       <LinearGradient
         colors={[...glass.background]}
         locations={[0, 0.55, 1]}
@@ -33,9 +34,10 @@ export function GlassBackdrop() {
       <View style={styles.sheen} />
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
+  root: { overflow: 'hidden' },
   orb: { position: 'absolute', borderRadius: 999 },
   orbTop: { width: 340, height: 340, right: -130, top: -120 },
   orbMid: { width: 260, height: 260, left: -130, top: '34%' },

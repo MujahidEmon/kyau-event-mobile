@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { notificationsApi } from '@/api/endpoints';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { ChipSelect } from '@/components/ui/ChipSelect';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
@@ -12,25 +15,29 @@ import { SkeletonList } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import { colors, fonts, glass, radii, spacing } from '@/theme';
 import { formatDateTime } from '@/lib/format';
+import { notificationRoute } from '@/notifications/route';
 import type { NotificationItem } from '@/types/api';
-
-const TYPE_STYLE: Record<string, { icon: keyof typeof Ionicons.glyphMap; bg: string; ink: string }> = {
-  PAYMENT_STATUS: { icon: 'card-outline', bg: colors.brandWash, ink: colors.brandStrong },
-  REGISTRATION_STATUS: { icon: 'checkmark-circle-outline', bg: colors.brandWash, ink: colors.brandStrong },
-  EVENT_ANNOUNCEMENT: { icon: 'megaphone-outline', bg: colors.accentWash, ink: colors.accentStrong },
-  EVENT_UPDATE: { icon: 'calendar-outline', bg: colors.infoWash, ink: colors.infoInk },
-  EVENT_APPROVAL_REQUEST: { icon: 'shield-checkmark-outline', bg: colors.accentWash, ink: colors.accentStrong },
-  EVENT_APPROVAL_DECISION: { icon: 'shield-checkmark-outline', bg: colors.brandWash, ink: colors.brandStrong },
-  CERTIFICATE_ISSUED: { icon: 'ribbon-outline', bg: colors.accentWash, ink: colors.accentStrong },
-  EVENT_ASSIGNMENT: { icon: 'people-outline', bg: colors.infoWash, ink: colors.infoInk },
-};
+import {
+  FALLBACK_NOTIFICATION_STYLE,
+  NOTIFICATION_TYPE_STYLE,
+} from '@/components/notifications/notificationAppearance';
 
 export default function AlertsScreen() {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const toast = useToast();
+  const [readFilter, setReadFilter] = useState('');
   const notificationsQuery = useQuery({
-    queryKey: ['notifications', 'list'],
-    queryFn: () => notificationsApi.list({ limit: 50 }),
+    queryKey: ['notifications', 'list', readFilter],
+    queryFn: () =>
+      notificationsApi.list({
+        limit: 50,
+        ...(readFilter === 'unread'
+          ? { read: 'false' }
+          : readFilter === 'read'
+            ? { read: 'true' }
+            : {}),
+      }),
   });
 
   const items: NotificationItem[] = notificationsQuery.data?.data ?? [];
@@ -48,6 +55,12 @@ export default function AlertsScreen() {
     } catch {
       toast.error('Could not mark notification as read.');
     }
+  };
+
+  const openItem = (item: NotificationItem) => {
+    void markOne(item);
+    const route = notificationRoute(item.type, item.data);
+    if (route) router.push(route as never);
   };
 
   const markAll = async () => {
@@ -69,14 +82,21 @@ export default function AlertsScreen() {
       <View style={styles.pageHeader}>
         <View style={styles.headerText}>
           <Text style={styles.pageTitle}>Alerts</Text>
-          <Text style={styles.pageSub}>
-            {unread > 0 ? `${unread} unread notification${unread === 1 ? '' : 's'}` : 'You are all caught up'}
-          </Text>
         </View>
         {unread > 0 ? (
           <Button label="Mark all read" variant="ghost" size="sm" onPress={() => void markAll()} />
         ) : null}
       </View>
+
+      <ChipSelect
+        options={[
+          { value: '', label: 'All' },
+          { value: 'unread', label: 'Unread' },
+          { value: 'read', label: 'Read' },
+        ]}
+        value={readFilter}
+        onChange={setReadFilter}
+      />
 
       {notificationsQuery.isLoading ? (
         <SkeletonList rows={5} />
@@ -98,17 +118,14 @@ export default function AlertsScreen() {
       ) : (
         <View style={styles.list}>
           {items.map((item) => {
-            const appearance = TYPE_STYLE[item.type] ?? {
-              icon: 'notifications-outline' as const,
-              bg: colors.surface3,
-              ink: colors.ink2,
-            };
+            const appearance =
+              NOTIFICATION_TYPE_STYLE[item.type] ?? FALLBACK_NOTIFICATION_STYLE;
             const isUnread = !item.readAt;
             return (
               <PressableScale
                 key={item.id}
                 pressedScale={0.985}
-                onPress={() => void markOne(item)}
+                onPress={() => openItem(item)}
                 style={[styles.item, isUnread && styles.itemUnread]}
               >
                 <View style={[styles.itemIcon, { backgroundColor: appearance.bg }]}>

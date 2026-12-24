@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,6 +19,7 @@ interface StaffEventPickerProps {
   subtitle: string;
   icon?: keyof typeof Ionicons.glyphMap;
   anyPermissions?: string[];
+  header?: ReactNode;
   onSelect: (event: EventSummary) => void;
 }
 
@@ -27,6 +28,7 @@ export function StaffEventPicker({
   subtitle,
   icon = 'calendar-outline',
   anyPermissions = [],
+  header,
   onSelect,
 }: StaffEventPickerProps) {
   const { canAnyForEvent } = useAuth();
@@ -52,9 +54,10 @@ export function StaffEventPicker({
         <View style={{ width: 40, height: 40 }} />
         <View style={styles.topText}>
           <Text style={styles.topTitle}>{title}</Text>
-          <Text style={styles.topSub}>{subtitle}</Text>
         </View>
       </View>
+
+      {header}
 
       {eventsQuery.isLoading ? (
         <SkeletonList rows={4} />

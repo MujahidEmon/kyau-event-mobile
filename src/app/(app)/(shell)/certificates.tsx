@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, { FadeInDown } from 'react-native-reanimated';
 import { certificatesApi, registrationsApi } from '@/api/endpoints';
-import { describeError } from '@/api/errors';
+import { describeError, toApiError } from '@/api/errors';
 import { useAuth } from '@/auth/context';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -23,6 +23,7 @@ import { formatDateTime, statusTone, titleCase } from '@/lib/format';
 import type { CertificateInfo, RegistrationSummary } from '@/types/api';
 
 export default function MyCertificatesScreen() {
+  const router = useRouter();
   const { can } = useAuth();
   const toast = useToast();
   const canRead = can('certificate:read_self');
@@ -53,6 +54,26 @@ export default function MyCertificatesScreen() {
     })),
   });
 
+  // Only a definite "not found" means unissued; a failed request does not.
+  const unissued = confirmed.filter((_, index) => {
+    const query = certificateQueries[index];
+    return Boolean(query?.isError) && toApiError(query.error).status === 404;
+  });
+  // The list endpoint omits certificate settings, so read them per registration.
+  const detailQueries = useQueries({
+    queries: unissued.map((registration) => ({
+      queryKey: ['registration', registration.id],
+      queryFn: () => registrationsApi.detail(registration.id),
+      staleTime: 60_000,
+    })),
+  });
+  const pending = unissued.filter(
+    (_, index) => detailQueries[index]?.data?.event?.certificateConfig?.enabled,
+  );
+  const checkFailed =
+    detailQueries.some((query) => query.isError) ||
+    certificateQueries.some((query) => query.isError && toApiError(query.error).status !== 404);
+
   const issued = confirmed
     .map((registration, index) => ({
       registration,
@@ -64,14 +85,6 @@ export default function MyCertificatesScreen() {
       certificate: CertificateInfo;
       loading: boolean;
     } => Boolean(entry.certificate));
-
-  const pending = confirmed
-    .map((registration, index) => ({
-      registration,
-      certificate: certificateQueries[index]?.data,
-      loading: certificateQueries[index]?.isLoading ?? false,
-    }))
-    .filter((entry) => !entry.certificate && !entry.loading);
 
   const certificatesLoading =
     registrationsQuery.isLoading ||
@@ -122,9 +135,7 @@ export default function MyCertificatesScreen() {
     <Screen withTabBar refreshing={refreshing} onRefresh={refresh}>
       <View style={styles.pageHeader}>
         <View style={styles.headerText}>
-          <Text style={styles.eyebrow}>ACHIEVEMENTS</Text>
           <Text style={styles.pageTitle}>My certificates</Text>
-          <Text style={styles.pageSub}>Certificates issued for your events</Text>
         </View>
         <Badge
           label={`${issued.length} issued`}
@@ -132,6 +143,14 @@ export default function MyCertificatesScreen() {
           dot={false}
         />
       </View>
+
+      <Button
+        label="Verify a certificate"
+        variant="secondary"
+        icon="shield-checkmark-outline"
+        fullWidth
+        onPress={() => router.push('/verify-certificate' as never)}
+      />
 
       {certificatesLoading ? (
         <SkeletonList rows={3} />
@@ -142,7 +161,7 @@ export default function MyCertificatesScreen() {
             onRetry={() => void registrationsQuery.refetch()}
           />
         </Card>
-      ) : issued.length === 0 ? (
+      ) : issued.length === 0 && checkFailed ? null : issued.length === 0 ? (
         <Card>
           <EmptyState
             icon="ribbon-outline"
@@ -156,10 +175,7 @@ export default function MyCertificatesScreen() {
             const { registration, certificate } = entry;
             const active = certificate.status === 'ACTIVE';
             return (
-              <Animated.View
-                key={certificate.id}
-                entering={FadeInDown.delay(Math.min(index * 55, 300)).duration(320)}
-              >
+              <View key={certificate.id}>
                 <Card tone="brand" style={styles.certCard}>
                   <View style={styles.certTop}>
                     <View style={styles.certIcon}>
@@ -205,11 +221,17 @@ export default function MyCertificatesScreen() {
                     onPress={() => void downloadCertificate(certificate)}
                   />
                 </Card>
-              </Animated.View>
+              </View>
             );
           })}
         </View>
       )}
+
+      {checkFailed && !certificatesLoading ? (
+        <Card>
+          <ErrorState message="Some certificates could not be checked." onRetry={refresh} />
+        </Card>
+      ) : null}
 
       {pending.length > 0 ? (
         <Card tone="surface2" style={styles.pendingCard}>
@@ -222,11 +244,11 @@ export default function MyCertificatesScreen() {
               </Text>
             </View>
           </View>
-          {pending.map((entry) => (
-            <View key={entry.registration.id} style={styles.pendingRow}>
+          {pending.map((registration) => (
+            <View key={registration.id} style={styles.pendingRow}>
               <View style={styles.pendingDot} />
               <Text style={styles.pendingName} numberOfLines={1}>
-                {entry.registration.event?.title ?? 'Event'}
+                {registration.event?.title ?? 'Event'}
               </Text>
             </View>
           ))}

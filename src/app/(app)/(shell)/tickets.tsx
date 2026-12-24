@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import QRCode from 'react-native-qrcode-svg';
 import { registrationsApi, ticketsApi } from '@/api/endpoints';
-import { describeError } from '@/api/errors';
+import { describeError, toApiError } from '@/api/errors';
+import { OfflineTickets } from '@/components/student/OfflineTickets';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -12,10 +13,13 @@ import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen } from '@/components/ui/Screen';
 import { AccessDeniedState, EmptyState, ErrorState } from '@/components/ui/States';
 import { SkeletonQrPanel, SkeletonTickets } from '@/components/ui/Skeleton';
+import { useToast } from '@/components/ui/Toast';
 import { useAuth } from '@/auth/context';
 import { colors, fonts, glass, radii, spacing } from '@/theme';
 import { formatDate, flagDate } from '@/lib/tickets';
 import { statusTone, titleCase } from '@/lib/format';
+import { previewHtml } from '@/lib/download';
+import { listOfflineTickets, syncOfflineTickets } from '@/lib/offline-tickets';
 import type { RegistrationSummary } from '@/types/api';
 
 function TicketPanel({
@@ -25,13 +29,66 @@ function TicketPanel({
   registration: RegistrationSummary;
   onClose: () => void;
 }) {
+  const toast = useToast();
+  const [sendingEmail, setSendingEmail] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
   const ticketQuery = useQuery({
     queryKey: ['ticket', registration.id],
-    queryFn: () => ticketsApi.get(registration.id),
+    queryFn: async (): Promise<{ qrPayload: string }> => {
+      try {
+        return await ticketsApi.get(registration.id);
+      } catch (error) {
+        if (toApiError(error).isNetwork) {
+          const saved = (await listOfflineTickets()).find(
+            (ticket) => ticket.registrationId === registration.id,
+          );
+          if (saved) return saved;
+        }
+        throw error;
+      }
+    },
     staleTime: 0,
     gcTime: 0,
     retry: false,
   });
+
+  const emailTicket = async () => {
+    if (sendingEmail) return;
+    setSendingEmail(true);
+    try {
+      const result = await ticketsApi.sendEmail(registration.id);
+      if (!result.queued) {
+        toast.error(result.lastError ?? 'Ticket email could not be queued.');
+      } else if (result.providerConfigured === false) {
+        toast.warn('Ticket queued, but no email provider is configured on the server.');
+      } else if (result.status === 'SENT') {
+        toast.ok('Ticket email sent.');
+      } else {
+        toast.ok('Ticket email queued for delivery.');
+      }
+    } catch (error) {
+      toast.error(describeError(error, 'Could not send the ticket email.'));
+    } finally {
+      setSendingEmail(false);
+    }
+  };
+
+  const previewEmail = async () => {
+    if (previewing) return;
+    setPreviewing(true);
+    try {
+      const preview = await ticketsApi.previewEmail(registration.id);
+      if (!preview?.html) {
+        toast.error('No email preview is available.');
+        return;
+      }
+      await previewHtml(preview.html, 'ticket-email.html');
+    } catch (error) {
+      toast.error(describeError(error, 'Could not load the ticket email preview.'));
+    } finally {
+      setPreviewing(false);
+    }
+  };
 
   return (
     <Card style={styles.ticketCard}>
@@ -98,16 +155,31 @@ function TicketPanel({
               <Text style={styles.metaValue}>Confirmed · ticket issued</Text>
             </View>
           </View>
-          <Text style={styles.rotateNote}>
-            Single-use QR · Rotates every time you open or refresh this screen
+          <Text style={styles.qrNote}>
+            Single-use QR · Same fixed code as your ticket email
           </Text>
-          <Button
-            label="Refresh QR code"
-            variant="secondary"
-            size="sm"
-            icon="refresh"
-            onPress={() => void ticketQuery.refetch()}
-          />
+          <View style={styles.ticketActions}>
+            <Button
+              label={sendingEmail ? 'Sending…' : 'Email ticket'}
+              variant="secondary"
+              size="sm"
+              icon="mail-outline"
+              loading={sendingEmail}
+              disabled={sendingEmail}
+              style={styles.ticketAction}
+              onPress={() => void emailTicket()}
+            />
+            <Button
+              label={previewing ? 'Loading…' : 'Preview email'}
+              variant="secondary"
+              size="sm"
+              icon="eye-outline"
+              loading={previewing}
+              disabled={previewing}
+              style={styles.ticketAction}
+              onPress={() => void previewEmail()}
+            />
+          </View>
         </>
       ) : null}
     </Card>
@@ -131,6 +203,10 @@ export default function TicketsScreen() {
   const registrations = registrationsQuery.data?.data ?? [];
   const selected = registrations.find((item) => item.id === selectedId) ?? null;
 
+  useEffect(() => {
+    if (registrationsQuery.data) void syncOfflineTickets(registrationsQuery.data.data);
+  }, [registrationsQuery.data]);
+
   if (!canViewTickets) {
     return (
       <Screen withTabBar>
@@ -153,7 +229,6 @@ export default function TicketsScreen() {
       <View style={styles.pageHeader}>
         <View style={styles.headerText}>
           <Text style={styles.pageTitle}>My events</Text>
-          <Text style={styles.pageSub}>Your tickets, passes and registrations</Text>
         </View>
         <Badge
           label={`${registrations.filter((r) => r.status === 'CONFIRMED').length} active`}
@@ -169,12 +244,15 @@ export default function TicketsScreen() {
       {registrationsQuery.isLoading ? (
         <SkeletonTickets />
       ) : registrationsQuery.isError ? (
-        <Card>
-          <ErrorState
-            message="Could not load your registrations."
-            onRetry={() => void registrationsQuery.refetch()}
-          />
-        </Card>
+        <>
+          <Card>
+            <ErrorState
+              message="Could not load your registrations."
+              onRetry={() => void registrationsQuery.refetch()}
+            />
+          </Card>
+          <OfflineTickets />
+        </>
       ) : registrations.length === 0 ? (
         <Card>
           <EmptyState
@@ -347,7 +425,9 @@ const styles = StyleSheet.create({
   },
   metaKey: { fontSize: 11.5, color: colors.ink3 },
   metaValue: { fontSize: 11.5, fontWeight: '600', color: colors.ink },
-  rotateNote: {
+  ticketActions: { flexDirection: 'row', gap: spacing.sm },
+  ticketAction: { flex: 1 },
+  qrNote: {
     fontSize: 10.5,
     lineHeight: 15,
     color: colors.ink3,

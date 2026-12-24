@@ -195,21 +195,20 @@ export function DateTimeField({
         {required ? <Text style={styles.required}> *</Text> : null}
       </Text>
       <PressableScale
-        pressedScale={0.985}
+        pressedScale={0.988}
         onPress={openPicker}
-        style={[styles.trigger, error ? styles.triggerError : null]}
+        style={[styles.trigger, open && styles.triggerOpen, error ? styles.triggerError : null]}
         accessibilityRole="button"
         accessibilityLabel={`Choose ${label}`}
       >
-        <View style={styles.triggerIcon}>
-          <Ionicons name="calendar-outline" size={17} color={colors.brandStrong} />
-        </View>
-        <Text style={[styles.valueText, !value && styles.placeholder]}>
+        <Ionicons name="calendar-outline" size={18} color={colors.brandStrong} />
+        <Text
+          style={[styles.valueText, !value && styles.placeholder]}
+          numberOfLines={1}
+        >
           {value ? formatDateTime(value) : 'Select date & time'}
         </Text>
-        <View style={styles.changePill}>
-          <Text style={styles.changeText}>Change</Text>
-        </View>
+        <Ionicons name="chevron-down" size={17} color={colors.ink4} />
       </PressableScale>
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -422,8 +421,8 @@ export function DateTimeField({
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 6 },
-  label: { fontFamily: fonts.bold, fontSize: 11.5, fontWeight: '700', color: colors.ink2 },
+  wrap: { gap: 7 },
+  label: { fontFamily: fonts.bold, fontSize: 12, fontWeight: '700', color: colors.ink },
   required: { color: colors.accentStrong },
   trigger: {
     minHeight: 52,
@@ -432,32 +431,17 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingHorizontal: spacing.md,
     borderRadius: radii.lg,
-    backgroundColor: glass.surface,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: glass.border,
+    borderColor: colors.line2,
+  },
+  triggerOpen: {
+    borderColor: colors.brand,
+    backgroundColor: '#FFFFFF',
   },
   triggerError: { borderColor: colors.badInk },
-  triggerIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: glass.brandTint,
-    borderWidth: 1,
-    borderColor: glass.brandBorder,
-  },
-  valueText: { flex: 1, fontSize: 13, fontWeight: '600', color: colors.ink },
+  valueText: { flex: 1, minWidth: 0, fontSize: 14, fontWeight: '600', color: colors.ink },
   placeholder: { color: colors.ink4, fontWeight: '400' },
-  changePill: {
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: radii.pill,
-    backgroundColor: glass.surfaceSoft,
-    borderWidth: 1,
-    borderColor: glass.borderMuted,
-  },
-  changeText: { fontSize: 10.5, fontWeight: '800', color: colors.brandStrong },
   error: { fontSize: 11.5, color: colors.badInk },
 
   modalHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },

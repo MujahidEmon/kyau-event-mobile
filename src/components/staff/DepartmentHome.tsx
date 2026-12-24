@@ -4,22 +4,24 @@ import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import Animated, { FadeInDown } from 'react-native-reanimated';
 import { eventsApi, notificationsApi } from '@/api/endpoints';
 import { describeError } from '@/api/errors';
+import { MediaImage } from '@/components/ui/MediaImage';
 import { useAuth } from '@/auth/context';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
-import { PressableScale } from '@/components/ui/PressableScale';
 import { ReasonModal } from '@/components/ui/ReasonModal';
+import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen } from '@/components/ui/Screen';
 import { EmptyState, ErrorState } from '@/components/ui/States';
 import { SkeletonList, SkeletonStatGrid } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
+import { UserAvatar } from '@/components/ui/UserAvatar';
+import { NotificationPanel } from '@/components/notifications/NotificationPanel';
 import { colors, fonts, glass, radii, spacing } from '@/theme';
-import { formatDateTime, initials, statusTone, titleCase } from '@/lib/format';
+import { formatDateTime, statusTone, titleCase } from '@/lib/format';
 import { useFoldableLayout } from '@/foldable/use-foldable-layout';
 import type { EventSummary } from '@/types/api';
 
@@ -33,35 +35,6 @@ const EDITABLE_STATUSES = [
 ];
 
 type DepartmentMode = 'hod' | 'faculty';
-
-function workflowHint(status: string, mode: DepartmentMode): string {
-  switch (status) {
-    case 'DRAFT':
-      return mode === 'hod' ? 'Draft · submit for final approval' : 'Draft · submit to HOD';
-    case 'REJECTED':
-      return mode === 'hod'
-        ? 'Returned · edit and resubmit'
-        : 'Returned · edit and resubmit to HOD';
-    case 'PENDING_HOD_APPROVAL':
-      return 'Waiting for HOD review';
-    case 'PENDING_SUPER_ADMIN_APPROVAL':
-      return 'HOD approved · awaiting Super Admin';
-    case 'APPROVED':
-      return mode === 'hod'
-        ? 'Approved · ready to publish'
-        : 'Approved · waiting for HOD to publish';
-    case 'PUBLISHED':
-      return 'Live · visible to participants';
-    case 'COMPLETED':
-      return 'Completed';
-    case 'CANCELLED':
-      return 'Cancelled';
-    case 'ARCHIVED':
-      return 'Archived';
-    default:
-      return titleCase(status);
-  }
-}
 
 function StatTile({
   icon,
@@ -143,25 +116,15 @@ export function DepartmentHome({ mode }: { mode: DepartmentMode }) {
   const { isTwoPane } = useFoldableLayout();
 
   const isHod = mode === 'hod';
-  const canReviewHod = isHod && can('event:hod_approve');
 
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [rejectTarget, setRejectTarget] = useState<EventSummary | null>(null);
   const [rejecting, setRejecting] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
 
   const eventsQuery = useQuery({
     queryKey: ['events', 'managed', 'department', mode],
     queryFn: () => eventsApi.managedEvents({ limit: 100, sort: '-createdAt' }),
-  });
-  const approvalsQuery = useQuery({
-    queryKey: ['approvals', 'hod'],
-    queryFn: () =>
-      eventsApi.managedEvents({
-        status: 'PENDING_HOD_APPROVAL',
-        limit: 20,
-        sort: 'startAt',
-      }),
-    enabled: canReviewHod,
   });
   const unreadQuery = useQuery({
     queryKey: ['notifications', 'unread'],
@@ -192,10 +155,6 @@ export function DepartmentHome({ mode }: { mode: DepartmentMode }) {
       }),
     [allEvents],
   );
-  const approvals = useMemo<EventSummary[]>(
-    () => approvalsQuery.data?.data ?? [],
-    [approvalsQuery.data],
-  );
   const unread = unreadQuery.data?.meta?.unread ?? 0;
 
   const draftCount = myEvents.filter((event) => event.status === 'DRAFT').length;
@@ -205,16 +164,8 @@ export function DepartmentHome({ mode }: { mode: DepartmentMode }) {
   const liveCount = allEvents.filter((event) => event.status === 'PUBLISHED').length;
   const displayedEvents = isHod ? departmentEvents : myEvents;
 
-  const firstName = me?.fullName?.split(' ')[0] ?? (isHod ? 'HOD' : 'Faculty');
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  const departmentLabel = me?.department
-    ? `${me.department.code} · ${me.department.name}`
-    : 'Your department';
-
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ['events'] });
-    void queryClient.invalidateQueries({ queryKey: ['approvals'] });
     void queryClient.invalidateQueries({ queryKey: ['event'] });
     void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     void queryClient.invalidateQueries({ queryKey: ['notifications'] });
@@ -223,10 +174,8 @@ export function DepartmentHome({ mode }: { mode: DepartmentMode }) {
   const submitEvent = async (event: EventSummary) => {
     if (processingId) return;
     const confirmed = await confirm({
-      title: isHod ? 'Submit for final approval' : 'Submit to HOD',
-      message: isHod
-        ? `Send "${event.title}" to Super Admin for final approval? HOD-created events skip the HOD review stage.`
-        : `Send "${event.title}" to your HOD for review?`,
+      title: 'Submit event',
+      message: `Submit "${event.title}"?`,
       confirmLabel: 'Submit event',
       cancelLabel: 'Not yet',
       icon: 'paper-plane-outline',
@@ -235,9 +184,7 @@ export function DepartmentHome({ mode }: { mode: DepartmentMode }) {
     setProcessingId(event.id);
     try {
       await eventsApi.submitEvent(event.id);
-      toast.ok(
-        isHod ? 'Submitted to Super Admin for approval.' : 'Submitted to HOD for review.',
-      );
+      toast.ok('Event submitted.');
       invalidate();
     } catch (error) {
       toast.error(describeError(error, 'Could not submit the event.'));
@@ -246,54 +193,38 @@ export function DepartmentHome({ mode }: { mode: DepartmentMode }) {
     }
   };
 
-  const publishEvent = async (event: EventSummary) => {
+  const approveHodEvent = async (event: EventSummary) => {
     if (processingId) return;
     const confirmed = await confirm({
-      title: 'Publish event',
-      message: `Publish "${event.title}"? It will become visible to participants and open for registration.`,
-      confirmLabel: 'Publish event',
-      cancelLabel: 'Keep unpublished',
-      icon: 'rocket-outline',
+      title: 'Approve at HOD stage',
+      message: `Approve "${event.title}" and send it to the Super Admin for final approval?`,
+      confirmLabel: 'Approve',
+      cancelLabel: 'Cancel',
+      icon: 'checkmark-circle-outline',
     });
     if (!confirmed) return;
     setProcessingId(event.id);
     try {
-      await eventsApi.publish(event.id);
-      toast.ok(`"${event.title}" is now live.`);
-      invalidate();
-    } catch (error) {
-      toast.error(describeError(error, 'Could not publish the event.'));
-    } finally {
-      setProcessingId(null);
-    }
-  };
-
-  const approveHod = async (event: EventSummary) => {
-    if (processingId) return;
-    setProcessingId(event.id);
-    try {
       await eventsApi.hodApprove(event.id);
-      toast.ok(`"${event.title}" approved and sent to Super Admin.`);
+      toast.ok('HOD approval recorded.');
       invalidate();
     } catch (error) {
       toast.error(describeError(error, 'Could not approve the event.'));
-      void approvalsQuery.refetch();
     } finally {
       setProcessingId(null);
     }
   };
 
-  const confirmReject = async (reason: string) => {
-    if (!rejectTarget) return;
+  const rejectHodEvent = async (reason: string) => {
+    if (!rejectTarget || rejecting) return;
     setRejecting(true);
     try {
       await eventsApi.hodReject(rejectTarget.id, reason);
-      toast.ok(`"${rejectTarget.title}" sent back to the organizer.`);
+      toast.ok('Event rejected at the HOD stage.');
       setRejectTarget(null);
       invalidate();
     } catch (error) {
       toast.error(describeError(error, 'Could not reject the event.'));
-      void approvalsQuery.refetch();
     } finally {
       setRejecting(false);
     }
@@ -301,11 +232,18 @@ export function DepartmentHome({ mode }: { mode: DepartmentMode }) {
 
   const refresh = () => {
     void eventsQuery.refetch();
-    if (approvalsQuery.isEnabled) void approvalsQuery.refetch();
     void unreadQuery.refetch();
   };
 
   const tools = [
+    {
+      key: 'browse-events',
+      label: 'Browse & register',
+      hint: 'Find published events open to faculty',
+      icon: 'calendar-outline' as const,
+      route: '/events',
+      visible: can('registration:create_self'),
+    },
     {
       key: 'events',
       label: 'All events',
@@ -317,14 +255,6 @@ export function DepartmentHome({ mode }: { mode: DepartmentMode }) {
         can('event:update') ||
         can('event:read_dept') ||
         can('event:read_assigned'),
-    },
-    {
-      key: 'approvals',
-      label: 'HOD approvals',
-      hint: 'Review faculty submissions',
-      icon: 'checkmark-done-outline' as const,
-      route: '/manage/approvals',
-      visible: can('event:hod_approve'),
     },
     {
       key: 'registrations',
@@ -423,51 +353,43 @@ export function DepartmentHome({ mode }: { mode: DepartmentMode }) {
     },
   ].filter((tool) => tool.visible);
 
-  const refreshing =
-    eventsQuery.isRefetching ||
-    approvalsQuery.isRefetching ||
-    unreadQuery.isRefetching;
-
-  const flowSteps = isHod
-    ? ['Create', 'HOD review', 'Super Admin', 'Publish']
-    : ['Draft', 'Submit', 'HOD review', 'Super Admin', 'HOD publishes'];
+  const refreshing = eventsQuery.isRefetching || unreadQuery.isRefetching;
 
   return (
-    <Screen withTabBar refreshing={refreshing} onRefresh={refresh}>
-      <View style={styles.pageHeader}>
-        <View style={styles.headerText}>
-          <Text style={styles.eyebrow}>{isHod ? 'HOD WORKSPACE' : 'FACULTY WORKSPACE'}</Text>
-          <Text style={styles.pageTitle}>
-            {isHod ? 'Department events' : 'Event management'}
-          </Text>
-          <Text style={styles.pageSub}>
-            {greeting}, {firstName} · {departmentLabel}
-          </Text>
+    <Screen
+      withTabBar
+      header={
+        <View style={styles.pageHeader}>
+          <View style={styles.headerText}>
+            <Text style={styles.pageTitle}>Events</Text>
+          </View>
+          <View style={styles.headerActions}>
+            <PressableScale
+              pressedScale={0.92}
+              onPress={() => setNotificationsOpen(true)}
+              style={styles.glassButton}
+              accessibilityRole="button"
+              accessibilityLabel="Notifications"
+            >
+              <Ionicons name="notifications-outline" size={20} color="#FFFFFF" />
+              {unread > 0 ? <View style={styles.unreadDot} /> : null}
+            </PressableScale>
+            <PressableScale
+              pressedScale={0.92}
+              onPress={() => router.push('/profile')}
+              style={styles.avatar}
+              accessibilityRole="button"
+              accessibilityLabel="Profile"
+            >
+              <UserAvatar fullName={me?.fullName} mediaId={me?.avatarMediaId} />
+            </PressableScale>
+          </View>
         </View>
-        <View style={styles.headerActions}>
-          <PressableScale
-            pressedScale={0.92}
-            onPress={() => router.push('/alerts')}
-            style={styles.glassButton}
-            accessibilityRole="button"
-            accessibilityLabel="Notifications"
-          >
-            <Ionicons name="notifications-outline" size={20} color={colors.ink} />
-            {unread > 0 ? <View style={styles.unreadDot} /> : null}
-          </PressableScale>
-          <PressableScale
-            pressedScale={0.92}
-            onPress={() => router.push('/profile')}
-            style={styles.avatar}
-            accessibilityRole="button"
-            accessibilityLabel="Profile"
-          >
-            <Text style={styles.avatarText}>{initials(me?.fullName)}</Text>
-          </PressableScale>
-        </View>
-      </View>
-
-      <Animated.View entering={FadeInDown.duration(320)}>
+      }
+      refreshing={refreshing}
+      onRefresh={refresh}
+    >
+      <View>
         <LinearGradient
           colors={['#0D5C31', '#083F20', '#052A16']}
           start={{ x: 0, y: 0 }}
@@ -485,7 +407,7 @@ export function DepartmentHome({ mode }: { mode: DepartmentMode }) {
               <Text style={styles.heroText}>
                 {isHod
                   ? 'Arrange seminars, workshops and department events. Choose University-wide audience so students from every department can participate.'
-                  : 'Draft a seminar, workshop or department event, then submit it to your HOD for review before Super Admin approval.'}
+                  : 'Draft a seminar, workshop or department event, then manage it from start to finish.'}
               </Text>
             </View>
           </View>
@@ -505,34 +427,7 @@ export function DepartmentHome({ mode }: { mode: DepartmentMode }) {
             />
           </View>
         </LinearGradient>
-      </Animated.View>
-
-      <Card tone="surface2" style={styles.flowCard}>
-        <View style={styles.flowHeader}>
-          <Ionicons name="git-network-outline" size={17} color={colors.brandStrong} />
-          <Text style={styles.flowTitle}>APPROVAL FLOW</Text>
-        </View>
-        <View style={styles.flowSteps}>
-          {flowSteps.map((step, index) => (
-            <View key={step} style={styles.flowStepWrap}>
-              <View style={styles.flowStep}>
-                <View style={styles.flowDot}>
-                  <Text style={styles.flowDotText}>{index + 1}</Text>
-                </View>
-                <Text style={styles.flowStepText}>{step}</Text>
-              </View>
-              {index < flowSteps.length - 1 ? (
-                <Ionicons
-                  name="chevron-forward"
-                  size={12}
-                  color={colors.ink4}
-                  style={styles.flowArrow}
-                />
-              ) : null}
-            </View>
-          ))}
-        </View>
-      </Card>
+      </View>
 
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
@@ -547,23 +442,13 @@ export function DepartmentHome({ mode }: { mode: DepartmentMode }) {
           <SkeletonStatGrid count={4} />
         ) : (
           <View style={styles.statGrid}>
-            {isHod ? (
-              <StatTile
-                icon="shield-checkmark-outline"
-                label="Pending review"
-                value={approvals.length}
-                hint={approvals.length ? 'Waiting for you' : 'All caught up'}
-                onPress={() => router.push('/manage/approvals' as never)}
-              />
-            ) : (
-              <StatTile
-                icon="calendar-outline"
-                label="My events"
-                value={myEvents.length}
-                hint="Created by you"
-                onPress={() => router.push('/manage/events' as never)}
-              />
-            )}
+            <StatTile
+              icon="calendar-outline"
+              label="My events"
+              value={myEvents.length}
+              hint="Created by you"
+              onPress={() => router.push('/manage/events' as never)}
+            />
             <StatTile
               icon={isHod ? 'business-outline' : 'document-text-outline'}
               label={isHod ? 'Dept events' : 'Drafts'}
@@ -573,9 +458,9 @@ export function DepartmentHome({ mode }: { mode: DepartmentMode }) {
             />
             <StatTile
               icon="hourglass-outline"
-              label="In review"
+              label="In progress"
               value={inReviewCount}
-              hint={inReviewCount ? 'Waiting approval' : 'None pending'}
+              hint={inReviewCount ? 'Pending steps' : 'None pending'}
               onPress={() => router.push('/manage/events' as never)}
             />
             <StatTile
@@ -588,116 +473,6 @@ export function DepartmentHome({ mode }: { mode: DepartmentMode }) {
           </View>
         )}
       </View>
-
-      {isHod ? (
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <View style={styles.sectionTitleWrap}>
-              <Text style={styles.sectionEyebrow}>FACULTY SUBMISSIONS</Text>
-              <Text style={styles.sectionTitle}>Pending HOD review</Text>
-            </View>
-            {approvals.length > 0 ? (
-              <Button
-                label="View all"
-                variant="ghost"
-                size="sm"
-                onPress={() => router.push('/manage/approvals' as never)}
-              />
-            ) : null}
-          </View>
-
-          {!canReviewHod ? null : approvalsQuery.isLoading ? (
-            <SkeletonList rows={2} avatar lines={3} />
-          ) : approvalsQuery.isError ? (
-            <Card>
-              <ErrorState
-                message="Could not load pending HOD reviews."
-                onRetry={() => void approvalsQuery.refetch()}
-              />
-            </Card>
-          ) : approvals.length === 0 ? (
-            <Card style={styles.allClear}>
-              <Ionicons
-                name="checkmark-circle-outline"
-                size={20}
-                color={colors.brandStrong}
-              />
-              <Text style={styles.allClearText}>
-                No faculty submissions are waiting for your review.
-              </Text>
-            </Card>
-          ) : (
-            <View style={styles.list}>
-              {approvals.slice(0, 4).map((event) => {
-                const busy = processingId === event.id;
-                return (
-                  <Card key={event.id} style={styles.approvalCard}>
-                    <View style={styles.cardTop}>
-                      <View style={styles.cardIcon}>
-                        <Ionicons
-                          name="document-text-outline"
-                          size={19}
-                          color={colors.brandStrong}
-                        />
-                      </View>
-                      <View style={styles.cardIdentity}>
-                        <Text style={styles.cardTitle} numberOfLines={2}>
-                          {event.title}
-                        </Text>
-                        <Text style={styles.cardSub} numberOfLines={1}>
-                          {formatDateTime(event.startAt)}
-                          {event.audience === 'UNIVERSITY'
-                            ? ' · Open to all departments'
-                            : event.audience === 'DEPARTMENT'
-                              ? ' · Department only'
-                              : ' · Department + guests'}
-                        </Text>
-                      </View>
-                      <Badge
-                        label={titleCase(event.status)}
-                        tone={statusTone(event.status)}
-                      />
-                    </View>
-                    {event.description ? (
-                      <Text style={styles.cardDescription} numberOfLines={2}>
-                        {event.description}
-                      </Text>
-                    ) : null}
-                    <View style={styles.approvalActions}>
-                      <Button
-                        label="Reject"
-                        variant="danger"
-                        size="sm"
-                        icon="close-circle-outline"
-                        onPress={() => setRejectTarget(event)}
-                        disabled={busy}
-                        style={styles.approvalButton}
-                      />
-                      <Button
-                        label="Approve & send"
-                        size="sm"
-                        icon="checkmark-circle-outline"
-                        onPress={() => void approveHod(event)}
-                        loading={busy}
-                        disabled={busy}
-                        style={styles.approvalButton}
-                      />
-                    </View>
-                    <Button
-                      label="Open event"
-                      variant="ghost"
-                      size="sm"
-                      icon="arrow-forward-circle-outline"
-                      onPress={() => router.push(`/manage/event/${event.id}` as never)}
-                      fullWidth
-                    />
-                  </Card>
-                );
-              })}
-            </View>
-          )}
-        </View>
-      ) : null}
 
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
@@ -734,9 +509,7 @@ export function DepartmentHome({ mode }: { mode: DepartmentMode }) {
               icon="calendar-outline"
               title={isHod ? 'No department events yet' : 'No events yet'}
               message={
-                isHod
-                  ? 'Create a department event or review faculty submissions as they arrive.'
-                  : 'Create your first department event and submit it to your HOD for review.'
+                'Create your first department event to get started.'
               }
               actionLabel="Create event"
               onAction={() => router.push('/manage/events/new' as never)}
@@ -751,18 +524,28 @@ export function DepartmentHome({ mode }: { mode: DepartmentMode }) {
                 isMine &&
                 ['DRAFT', 'REJECTED'].includes(event.status) &&
                 can('event:submit');
-              const canPublish = event.status === 'APPROVED' && can('event:publish');
               const canAssign =
                 editable && can('event:assign_staff');
+              const canHodAction =
+                isHod &&
+                event.status === 'PENDING_HOD_APPROVAL' &&
+                event.createdById !== me?.id &&
+                can('event:hod_approve') &&
+                can('event:hod_reject');
               const busy = processingId === event.id;
               return (
                 <Card key={event.id} style={styles.eventCard}>
                   <View style={styles.cardTop}>
                     <View style={styles.cardIcon}>
-                      <Ionicons
-                        name="calendar-outline"
-                        size={19}
-                        color={colors.brandStrong}
+                      <MediaImage
+                        mediaId={event.coverMediaId}
+                        fallback={
+                          <Ionicons
+                            name="calendar-outline"
+                            size={19}
+                            color={colors.brandStrong}
+                          />
+                        }
                       />
                     </View>
                     <View style={styles.cardIdentity}>
@@ -802,23 +585,6 @@ export function DepartmentHome({ mode }: { mode: DepartmentMode }) {
                     ) : null}
                   </View>
 
-                  <View style={styles.workflowRow}>
-                    <Ionicons
-                      name={
-                        event.status === 'PUBLISHED'
-                          ? 'checkmark-circle-outline'
-                          : event.status === 'REJECTED'
-                            ? 'alert-circle-outline'
-                            : 'information-circle-outline'
-                      }
-                      size={15}
-                      color={colors.ink3}
-                    />
-                    <Text style={styles.workflowText}>
-                      {workflowHint(event.status, mode)}
-                    </Text>
-                  </View>
-
                   <View style={styles.eventActions}>
                     <Button
                       label="Manage"
@@ -851,16 +617,27 @@ export function DepartmentHome({ mode }: { mode: DepartmentMode }) {
                         style={styles.eventActionButton}
                       />
                     ) : null}
-                    {canPublish ? (
-                      <Button
-                        label="Publish"
-                        size="sm"
-                        icon="rocket-outline"
-                        loading={busy}
-                        disabled={busy}
-                        onPress={() => void publishEvent(event)}
-                        style={styles.eventActionButton}
-                      />
+                    {canHodAction ? (
+                      <>
+                        <Button
+                          label="Approve"
+                          size="sm"
+                          icon="checkmark-circle-outline"
+                          loading={busy}
+                          disabled={busy}
+                          onPress={() => void approveHodEvent(event)}
+                          style={styles.eventActionButton}
+                        />
+                        <Button
+                          label="Reject"
+                          size="sm"
+                          variant="danger"
+                          icon="close-circle-outline"
+                          disabled={busy}
+                          onPress={() => setRejectTarget(event)}
+                          style={styles.eventActionButton}
+                        />
+                      </>
                     ) : null}
                   </View>
                 </Card>
@@ -892,37 +669,39 @@ export function DepartmentHome({ mode }: { mode: DepartmentMode }) {
         </View>
       ) : null}
 
+      <NotificationPanel visible={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
+
       <ReasonModal
         visible={Boolean(rejectTarget)}
-        title="Send back to organizer"
+        title="Reject event (HOD stage)"
         description={
           rejectTarget
-            ? `Return "${rejectTarget.title}" to the organizer with a reason.`
+            ? `Reject "${rejectTarget.title}" and return it to the organizer for changes.`
             : undefined
         }
-        placeholder="Explain what needs to be fixed before resubmission…"
-        confirmLabel="Reject submission"
+        placeholder="Explain why this event is being rejected…"
+        confirmLabel="Reject event"
         minLength={5}
         danger
         loading={rejecting}
         onCancel={() => {
           if (!rejecting) setRejectTarget(null);
         }}
-        onConfirm={(reason) => void confirmReject(reason)}
+        onConfirm={(reason) => void rejectHodEvent(reason)}
       />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  pageHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+  pageHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   headerText: { flex: 1, minWidth: 0, gap: 2 },
   eyebrow: {
     fontFamily: fonts.bold,
     fontSize: 9.5,
     fontWeight: '800',
     letterSpacing: 1.4,
-    color: colors.brandStrong,
+    color: 'rgba(255,255,255,0.74)',
   },
   pageTitle: {
     fontFamily: fonts.bold,
@@ -930,19 +709,19 @@ const styles = StyleSheet.create({
     lineHeight: 30,
     fontWeight: '800',
     letterSpacing: -0.5,
-    color: colors.ink,
+    color: '#FFFFFF',
   },
-  pageSub: { fontSize: 12, lineHeight: 17, color: colors.ink3 },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingTop: 4 },
+  pageSub: { fontSize: 12, lineHeight: 17, color: 'rgba(255,255,255,0.78)' },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   glassButton: {
     width: 42,
     height: 42,
-    borderRadius: 15,
+    borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: glass.surfaceStrong,
+    backgroundColor: 'rgba(255,255,255,0.16)',
     borderWidth: 1,
-    borderColor: glass.border,
+    borderColor: 'rgba(255,255,255,0.28)',
     position: 'relative',
   },
   unreadDot: {
@@ -959,14 +738,14 @@ const styles = StyleSheet.create({
   avatar: {
     width: 42,
     height: 42,
-    borderRadius: 15,
+    borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(8,63,32,0.9)',
+    backgroundColor: 'rgba(255,255,255,0.18)',
     borderWidth: 1,
-    borderColor: glass.border,
+    borderColor: 'rgba(255,255,255,0.32)',
+    overflow: 'hidden',
   },
-  avatarText: { fontFamily: fonts.bold, fontSize: 12.5, fontWeight: '800', color: '#FFFFFF' },
 
   hero: {
     borderRadius: radii.xxl,
@@ -1127,6 +906,7 @@ const styles = StyleSheet.create({
     backgroundColor: glass.brandTint,
     borderWidth: 1,
     borderColor: glass.brandBorder,
+    overflow: 'hidden',
   },
   cardIdentity: { flex: 1, minWidth: 0, gap: 2 },
   cardTitle: {

@@ -3,7 +3,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { TextField } from '@/components/ui/TextField';
 import { useToast } from '@/components/ui/Toast';
 import { colors, fonts, glass, radii, spacing } from '@/theme';
-import { pickDocumentFile, type PickedFile } from '@/lib/pickers';
+import { describeError } from '@/api/errors';
+import { pickDocumentFile, pickImageFile, type PickedFile } from '@/lib/pickers';
 import type {
   RegistrationFieldType,
   RegistrationFormField,
@@ -38,6 +39,15 @@ export function FormFieldInput({
       if (file) onPickFile(field, file);
     } catch {
       toast.error('Could not open the document picker.');
+    }
+  };
+
+  const choosePhoto = async () => {
+    try {
+      const file = await pickImageFile();
+      if (file) onPickFile(field, file);
+    } catch (err) {
+      toast.error(describeError(err, 'Could not open the photo picker.'));
     }
   };
 
@@ -137,21 +147,30 @@ export function FormFieldInput({
               <Ionicons name="close" size={17} color={colors.ink3} />
             </Pressable>
           </View>
+        ) : uploading ? (
+          <View style={styles.uploadRow}>
+            <ActivityIndicator size="small" color={colors.brand} />
+            <Text style={styles.uploadText}>Uploading…</Text>
+          </View>
         ) : (
-          <Pressable
-            onPress={() => void chooseFile()}
-            disabled={uploading}
-            style={[styles.uploadRow, error ? styles.boxError : null]}
-          >
-            {uploading ? (
-              <ActivityIndicator size="small" color={colors.brand} />
-            ) : (
+          <View style={styles.uploadChoices}>
+            <Pressable
+              onPress={() => void choosePhoto()}
+              style={[styles.uploadRow, styles.uploadChoice, error ? styles.boxError : null]}
+              accessibilityRole="button"
+            >
+              <Ionicons name="image-outline" size={19} color={colors.brandStrong} />
+              <Text style={styles.uploadText}>Choose a photo</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => void chooseFile()}
+              style={[styles.uploadRow, styles.uploadChoice, error ? styles.boxError : null]}
+              accessibilityRole="button"
+            >
               <Ionicons name="cloud-upload-outline" size={19} color={colors.brandStrong} />
-            )}
-            <Text style={styles.uploadText}>
-              {uploading ? 'Uploading document…' : 'Choose a document or image'}
-            </Text>
-          </Pressable>
+              <Text style={styles.uploadText}>Choose a file</Text>
+            </Pressable>
+          </View>
         )}
         {error ? <Text style={styles.error}>{error}</Text> : null}
       </View>
@@ -280,6 +299,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.surface2,
   },
+  uploadChoices: { flexDirection: 'row', gap: spacing.sm },
+  uploadChoice: { flex: 1 },
   uploadRow: {
     flexDirection: 'row',
     alignItems: 'center',

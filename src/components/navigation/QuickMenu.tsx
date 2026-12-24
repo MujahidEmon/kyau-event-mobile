@@ -64,7 +64,7 @@ const MAX_FLING_STEPS = 2;
 const SPRING_SPIN = { damping: 18, stiffness: 170, mass: 0.85 };
 const SPRING_DOT = { damping: 16, stiffness: 230, mass: 0.55 };
 
-export function QuickMenu({
+export const QuickMenu = memo(function QuickMenu({
   open,
   onClose,
   blurTargetRef,
@@ -232,10 +232,9 @@ export function QuickMenu({
           style={[StyleSheet.absoluteFill, backdropStyle]}
           pointerEvents={open ? 'auto' : 'none'}
         >
-          {showBlur ? (
+          {showBlur && Platform.OS === 'ios' ? (
             <BlurView
               blurTarget={blurTargetRef}
-              blurMethod="dimezisBlurView"
               intensity={48}
               tint="dark"
               style={StyleSheet.absoluteFill}
@@ -317,7 +316,7 @@ export function QuickMenu({
       </View>
     </GestureDetector>
   );
-}
+});
 
 function PressableScaleButton({
   onPress,
