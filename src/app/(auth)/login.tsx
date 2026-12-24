@@ -83,12 +83,12 @@ export default function LoginScreen() {
 
   const devSignIn = async (credential: DevCredential) => {
     if (submitting) return;
-    setIdentifier(credential.email);
+    setIdentifier(credential.login);
     setPassword(credential.password);
     setError(null);
     setSubmitting(true);
     try {
-      await signIn(credential.email, credential.password);
+      await signIn(credential.login, credential.password);
     } catch (err) {
       setError(describeError(err, 'Sign in failed. Please try again.'));
     } finally {
@@ -200,21 +200,21 @@ export default function LoginScreen() {
             ) : null}
           </Card>
 
-          {__DEV__ ? (
+          {DEV_CREDENTIALS.length ? (
             <Card style={styles.devCard} padded={false}>
               <View style={styles.devHeader}>
                 <View style={styles.devHeaderIcon}>
                   <Ionicons name="flask-outline" size={18} color={colors.brandStrong} />
                 </View>
                 <View style={styles.devHeaderCopy}>
-                  <Text style={styles.devTitle}>Dev quick login</Text>
+                  <Text style={styles.devTitle}>Test accounts</Text>
                   <Text style={styles.devSub}>
-                    Local testing only · tap any role to sign in
+                    Testing only · tap any role to sign in
                   </Text>
                 </View>
               </View>
               {DEV_CREDENTIALS.map((credential, index) => (
-                <View key={credential.email}>
+                <View key={`${credential.role}-${credential.login}`}>
                   {index > 0 ? <View style={styles.devDivider} /> : null}
                   <PressableScale
                     pressedScale={0.985}
@@ -240,7 +240,7 @@ export default function LoginScreen() {
                         </Text>
                       ) : null}
                       <Text style={styles.devCredLine} numberOfLines={1}>
-                        {credential.email} · {credential.password}
+                        {credential.login} · {credential.password}
                       </Text>
                     </View>
                     <View style={styles.devGo}>

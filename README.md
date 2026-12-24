@@ -14,7 +14,7 @@ cp .env.example .env.local
 npm start
 ```
 
-Set `EXPO_PUBLIC_API_URL` in `.env.local` to the backend API (must end in `/api/v1`):
+`.env.example` points to the live backend. For a local backend, change `EXPO_PUBLIC_API_URL` in `.env.local` (must end in `/api/v1`) and restart with `npx expo start --clear`:
 
 - Web / iOS simulator: `http://localhost:4002/api/v1`
 - Android emulator: `http://10.0.2.2:4002/api/v1`

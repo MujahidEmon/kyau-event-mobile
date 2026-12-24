@@ -10,14 +10,18 @@
     },
     "preview": {
       "distribution": "internal",
+      "environment": "preview",
+      "android": {
+        "buildType": "apk"
+      },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://your-backend.example.com/api/v1"
+        "EXPO_PUBLIC_API_URL": "https://kyau.progressivebyte.com/api/v1"
       }
     },
     "production": {
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://your-backend.example.com/api/v1"
+        "EXPO_PUBLIC_API_URL": "https://kyau.progressivebyte.com/api/v1"
       }
     }
   },

@@ -70,6 +70,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "c0df7005-86bc-48df-b817-828634d3fd53"
+      }
+    },
+    "owner": "mujahidemon"
   }
 }

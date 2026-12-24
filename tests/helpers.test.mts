@@ -8,6 +8,7 @@ import {
 } from '../src/lib/payment.ts';
 import { createScanGuard } from '../src/lib/scan-guard.ts';
 import { mergePages, nextPageParam } from '../src/lib/pages.ts';
+import { parseTestAccounts } from '../src/config/test-accounts.ts';
 import { notificationRoute } from '../src/notifications/route.ts';
 import { bookingDays, venueBookingNotes } from '../src/lib/venue-booking.ts';
 
@@ -122,4 +123,12 @@ test('notifications open the matching screen', () => {
   assert.equal(notificationRoute('EVENT_APPROVAL_REQUEST', { eventId: 'e' }), '/manage/event/e');
   assert.equal(notificationRoute('EVENT_ANNOUNCEMENT', { eventId: 'e' }), '/event/e');
   assert.equal(notificationRoute('EVENT_UPDATE', null), null);
+});
+
+test('test accounts are read from the setting, and hidden without it', () => {
+  assert.deepEqual(parseTestAccounts(undefined), []);
+  assert.deepEqual(parseTestAccounts('Admin|a@example.com|2026@x; Student | 0001 | pw1 ;Broken|b;'), [
+    { role: 'Admin', login: 'a@example.com', password: '2026@x' },
+    { role: 'Student', login: '0001', password: 'pw1' },
+  ]);
 });

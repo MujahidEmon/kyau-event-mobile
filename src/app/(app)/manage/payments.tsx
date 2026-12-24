@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { eventsApi, paymentsApi, ticketsApi } from '@/api/endpoints';
 import { describeError } from '@/api/errors';
@@ -14,7 +14,9 @@ import { ChipSelect } from '@/components/ui/ChipSelect';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 import { DateTimeField } from '@/components/ui/DateTimeField';
 import { GlassModal } from '@/components/ui/GlassModal';
+import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen } from '@/components/ui/Screen';
+import { SelectField } from '@/components/ui/SelectField';
 import { AccessDeniedState, EmptyState, ErrorState } from '@/components/ui/States';
 import { SkeletonList } from '@/components/ui/Skeleton';
 import { TextField } from '@/components/ui/TextField';
@@ -24,7 +26,7 @@ import { LoadMore } from '@/components/ui/LoadMore';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { mergePages, nextPageParam } from '@/lib/pages';
 import { paymentNoteText } from '@/lib/payment';
-import { colors, fonts, radii, spacing } from '@/theme';
+import { colors, fonts, glass, radii, spacing } from '@/theme';
 import {
   formatCurrency,
   formatDateTime,
@@ -41,6 +43,18 @@ const STATUS_FILTERS = [
   { key: 'REJECTED', label: 'Rejected' },
   { key: 'RESUBMISSION_REQUIRED', label: 'Resubmit' },
 ];
+
+const METHOD_FILTERS = [
+  { value: '', label: 'Any method' },
+  { value: 'BKASH', label: 'bKash' },
+  { value: 'NAGAD', label: 'Nagad' },
+  { value: 'ROCKET', label: 'Rocket' },
+  { value: 'OTHER_MFS', label: 'Other MFS' },
+  { value: 'BANK', label: 'Bank' },
+];
+
+const methodLabel = (method: string) =>
+  METHOD_FILTERS.find((item) => item.value === method)?.label ?? titleCase(method);
 
 export default function ManagePaymentsScreen() {
   const { eventId } = useLocalSearchParams<{ eventId?: string }>();
@@ -94,7 +108,7 @@ function EventPayments({ eventId }: { eventId: string }) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
-  const { canForEvent } = useAuth();
+  const { canForEvent, refreshMe } = useAuth();
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [methodFilter, setMethodFilter] = useState('');
   const [search, setSearch] = useState('');
@@ -115,6 +129,11 @@ function EventPayments({ eventId }: { eventId: string }) {
     queryFn: () => paymentsApi.config(eventId),
     retry: false,
   });
+  const departmentId = eventQuery.data?.departmentId ?? null;
+  // Same rule as the server: setting the fee does not include reading the
+  // payments. Only the event's payment staff and the Super Admin can.
+  const canRead = canForEvent('payment:read_assigned', eventId, departmentId);
+  const canAssignStaff = canForEvent('event:assign_staff', eventId, departmentId);
   const submissionsQuery = useInfiniteQuery({
     queryKey: ['submissions', eventId, statusFilter, methodFilter, query],
     initialPageParam: 1,
@@ -127,14 +146,9 @@ function EventPayments({ eventId }: { eventId: string }) {
         ...(methodFilter ? { method: methodFilter } : {}),
         ...(query ? { q: query } : {}),
       }),
+    enabled: canRead,
+    placeholderData: keepPreviousData,
   });
-
-  const departmentId = eventQuery.data?.departmentId ?? null;
-  const canReview =
-    canForEvent('payment:read_assigned', eventId, departmentId) ||
-    canForEvent('payment:verify', eventId, departmentId) ||
-    canForEvent('payment:reject', eventId, departmentId) ||
-    canForEvent('payment:configure', eventId, departmentId);
 
   const canConfigure = canForEvent('payment:configure', eventId, departmentId);
   const canVerify = canForEvent('payment:verify', eventId, departmentId);
@@ -144,10 +158,18 @@ function EventPayments({ eventId }: { eventId: string }) {
     canForEvent('registration:approve', eventId, departmentId);
   const config = configQuery.data ?? null;
   const submissions: PaymentSubmission[] = mergePages(submissionsQuery.data?.pages);
+  const total = submissionsQuery.data?.pages[0]?.meta?.total ?? submissions.length;
+  const filtered = Boolean(query || statusFilter !== 'ALL' || methodFilter);
+
+  const clearFilters = () => {
+    setSearch('');
+    setStatusFilter('ALL');
+    setMethodFilter('');
+  };
 
   const refreshPayments = () => {
     void configQuery.refetch();
-    void submissionsQuery.refetch();
+    if (canRead) void submissionsQuery.refetch();
     void eventQuery.refetch();
     void queryClient.invalidateQueries({ queryKey: ['payment-config', eventId] });
   };
@@ -218,7 +240,7 @@ function EventPayments({ eventId }: { eventId: string }) {
     if (!config?.id || !method?.id) return;
     const confirmed = await confirm({
       title: 'Remove method account',
-      message: `Remove the ${titleCase(method.method)} receiver account?`,
+      message: `Remove the ${methodLabel(method.method)} receiver account?`,
       confirmLabel: 'Remove',
       danger: true,
       icon: 'trash-outline',
@@ -235,9 +257,11 @@ function EventPayments({ eventId }: { eventId: string }) {
 
   return (
     <Screen
-      refreshing={submissionsQuery.isRefetching}
+      refreshing={submissionsQuery.isRefetching || eventQuery.isRefetching}
       onRefresh={() => {
-        void submissionsQuery.refetch();
+        // Picks up a payment role that was assigned a moment ago.
+        void refreshMe().catch(() => null);
+        if (canRead) void submissionsQuery.refetch();
         void configQuery.refetch();
         void eventQuery.refetch();
       }}
@@ -247,11 +271,13 @@ function EventPayments({ eventId }: { eventId: string }) {
         <View style={styles.topText}>
           <Text style={styles.topTitle}>Payments</Text>
         </View>
-        <Badge
-          label={`${submissionsQuery.data?.pages[0]?.meta?.total ?? submissions.length} submissions`}
-          tone="quiet"
-          dot={false}
-        />
+        {submissionsQuery.data ? (
+          <Badge
+            label={`${total} ${filtered ? 'found' : total === 1 ? 'submission' : 'submissions'}`}
+            tone="quiet"
+            dot={false}
+          />
+        ) : null}
       </View>
 
       {configQuery.isLoading ? null : config ? (
@@ -298,7 +324,7 @@ function EventPayments({ eventId }: { eventId: string }) {
                       onPress={() => setMethodModal({ open: true, account: method })}
                     >
                       <Text style={styles.methodName}>
-                        {titleCase(method.method)}
+                        {methodLabel(method.method)}
                         {method.isEnabled === false ? ' (disabled)' : ''}
                       </Text>
                       <Text style={styles.methodAccount} numberOfLines={1}>
@@ -332,7 +358,7 @@ function EventPayments({ eventId }: { eventId: string }) {
                 onPress={() => setConfigOpen(true)}
               />
               <Button
-                label="Add / update method"
+                label="Add method"
                 size="sm"
                 variant="secondary"
                 icon="add-outline"
@@ -362,76 +388,95 @@ function EventPayments({ eventId }: { eventId: string }) {
         label="Download payments PDF"
       />
 
-      <TextField
-        placeholder="Search participant name or email"
-        icon="search-outline"
-        value={search}
-        onChangeText={setSearch}
-        autoCorrect={false}
-        returnKeyType="search"
-      />
-
-      <View style={styles.chips}>
-        {STATUS_FILTERS.map((item) => {
-          const active = statusFilter === item.key;
-          return (
-            <Pressable
-              key={item.key}
-              onPress={() => setStatusFilter(item.key)}
-              style={[styles.chip, active && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                {item.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <View style={styles.chips}>
-        {[
-          { key: '', label: 'Any method' },
-          { key: 'BKASH', label: 'bKash' },
-          { key: 'NAGAD', label: 'Nagad' },
-          { key: 'ROCKET', label: 'Rocket' },
-          { key: 'OTHER_MFS', label: 'Other MFS' },
-          { key: 'BANK', label: 'Bank' },
-        ].map((item) => {
-          const active = methodFilter === item.key;
-          return (
-            <Pressable
-              key={item.key || 'all'}
-              onPress={() => setMethodFilter(item.key)}
-              style={[styles.chip, active && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                {item.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <View style={styles.bulkActions}>
-        {canVerify ? (
-          <Button
-            label={bulkVerify.isPending ? 'Verifying all…' : 'Verify all pending'}
-            icon="checkmark-done-outline"
-            size="sm"
-            variant="secondary"
-            loading={bulkVerify.isPending}
-            disabled={bulkVerify.isPending}
-            onPress={() => void askBulkVerify()}
+      {canRead ? (
+        <View style={styles.filters}>
+          <TextField
+            placeholder="Search name, email or student ID"
+            icon="search-outline"
+            value={search}
+            onChangeText={setSearch}
+            autoCorrect={false}
+            returnKeyType="search"
           />
-        ) : null}
-      </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            style={styles.chipScroll}
+            contentContainerStyle={styles.chipRow}
+          >
+            {STATUS_FILTERS.map((item) => {
+              const active = statusFilter === item.key;
+              return (
+                <PressableScale
+                  key={item.key}
+                  pressedScale={0.94}
+                  onPress={() => setStatusFilter(item.key)}
+                  style={[styles.chip, active && styles.chipActive]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                >
+                  <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                    {item.label}
+                  </Text>
+                </PressableScale>
+              );
+            })}
+          </ScrollView>
+          <SelectField
+            icon="card-outline"
+            modalTitle="Payment method"
+            value={methodFilter}
+            options={METHOD_FILTERS}
+            onChange={setMethodFilter}
+          />
+          {canVerify ? (
+            <Button
+              label={bulkVerify.isPending ? 'Verifying all…' : 'Verify all pending'}
+              icon="checkmark-done-outline"
+              size="sm"
+              variant="secondary"
+              fullWidth
+              loading={bulkVerify.isPending}
+              disabled={bulkVerify.isPending}
+              onPress={() => void askBulkVerify()}
+            />
+          ) : null}
+        </View>
+      ) : null}
 
-      {submissionsQuery.isLoading ? (
+      {eventQuery.isLoading || submissionsQuery.isLoading ? (
         <SkeletonList rows={4} />
+      ) : !canRead && eventQuery.isError ? (
+        <Card>
+          <ErrorState
+            message={describeError(eventQuery.error, 'Could not load this event.')}
+            onRetry={() => void eventQuery.refetch()}
+          />
+        </Card>
+      ) : !canRead ? (
+        <Card>
+          <EmptyState
+            icon="shield-checkmark-outline"
+            title="Payments need a payment verifier"
+            message={
+              canAssignStaff
+                ? 'You can set the fee, but only the payment verifier of this event can see and approve payments. Assign another person as Payment verifier.'
+                : 'Only the payment verifier of this event can see and approve payments. Ask the event organizer to assign one.'
+            }
+            actionLabel={canAssignStaff ? 'Assign payment verifier' : undefined}
+            onAction={
+              canAssignStaff
+                ? () => router.push(`/manage/event/${eventId}/assignments` as never)
+                : undefined
+            }
+          />
+        </Card>
       ) : submissionsQuery.isError ? (
         <Card>
           <ErrorState
-            message="Could not load payment submissions."
+            title="Could not load payments"
+            message={describeError(submissionsQuery.error, 'Check your connection and try again.')}
             onRetry={() => void submissionsQuery.refetch()}
           />
         </Card>
@@ -439,12 +484,14 @@ function EventPayments({ eventId }: { eventId: string }) {
         <Card>
           <EmptyState
             icon="card-outline"
-            title="No payment submissions"
+            title={filtered ? 'No payments match' : 'No payments yet'}
             message={
-              search || statusFilter !== 'ALL' || methodFilter
+              filtered
                 ? 'Try a different filter or search.'
-                : 'Manual payment submissions will appear here after participants submit them.'
+                : 'Payments will appear here after participants submit them.'
             }
+            actionLabel={filtered ? 'Clear filters' : undefined}
+            onAction={filtered ? clearFilters : undefined}
           />
         </Card>
       ) : (
@@ -476,7 +523,7 @@ function EventPayments({ eventId }: { eventId: string }) {
                 <View style={styles.amountRow}>
                   <Text style={styles.amount}>{formatCurrency(submission.amount)}</Text>
                   {submission.method ? (
-                    <Text style={styles.methodBadge}>{titleCase(submission.method)}</Text>
+                    <Text style={styles.methodBadge}>{methodLabel(submission.method)}</Text>
                   ) : null}
                 </View>
 
@@ -505,14 +552,12 @@ function EventPayments({ eventId }: { eventId: string }) {
                         onPress={() => sendTicket.mutate(submission.registrationId)}
                       />
                     ) : null}
-                    {canReview ? (
-                      <Button
-                        label="Review"
-                        size="sm"
-                        icon="eye-outline"
-                        onPress={() => router.push(`/submission/${submission.id}` as never)}
-                      />
-                    ) : null}
+                    <Button
+                      label="Review"
+                      size="sm"
+                      icon="eye-outline"
+                      onPress={() => router.push(`/submission/${submission.id}` as never)}
+                    />
                   </View>
                 </View>
               </Card>
@@ -520,7 +565,7 @@ function EventPayments({ eventId }: { eventId: string }) {
           })}
           <LoadMore
             shown={submissions.length}
-            total={submissionsQuery.data?.pages[0]?.meta?.total}
+            total={total}
             query={submissionsQuery}
           />
         </View>
@@ -756,7 +801,7 @@ function MethodAccountModal({
           label="Payment method"
           value={method}
           onChange={setMethod}
-          options={PAYMENT_METHODS.map((value) => ({ value, label: titleCase(value) }))}
+          options={PAYMENT_METHODS.map((value) => ({ value, label: methodLabel(value) }))}
         />
         <TextField
           label="Receiver account *"
@@ -889,20 +934,21 @@ const styles = StyleSheet.create({
   modalScroll: { maxHeight: '76%' },
   modalForm: { gap: spacing.md, paddingBottom: spacing.lg },
   freeNote: { fontSize: 12, color: colors.ink3 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  bulkActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm },
+  filters: { gap: spacing.md },
+  chipScroll: { marginHorizontal: -spacing.lg },
+  chipRow: { gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: 2 },
   chip: {
-    height: 34,
-    paddingHorizontal: 12,
+    height: 36,
+    paddingHorizontal: 15,
     borderRadius: radii.pill,
-    backgroundColor: colors.surface,
+    backgroundColor: glass.surface,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: glass.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   chipActive: { backgroundColor: colors.brandInk, borderColor: colors.brandInk },
-  chipText: { fontSize: 11.5, fontWeight: '600', color: colors.ink2 },
+  chipText: { fontSize: 12, fontWeight: '700', color: colors.ink2 },
   chipTextActive: { color: '#FFFFFF' },
   list: { gap: spacing.md },
   card: { gap: spacing.sm },

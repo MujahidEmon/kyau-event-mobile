@@ -75,11 +75,14 @@ const devFallbackUrl = devHost
   ? `http://${devHost}:${DEV_API_FALLBACK_PORT}/api/v1`
   : null;
 
-export const API_URL_CONFIGURED = Boolean(devUrl || configuredUrl);
+// The address in the env always wins. Without one, development uses the backend
+// on the computer that runs Expo.
+export const API_URL_CONFIGURED = Boolean(configuredUrl || devUrl);
 
-export const API_BASE_URL = trimTrailingSlash(devUrl || configuredUrl || defaultDevUrl);
+export const API_BASE_URL = trimTrailingSlash(configuredUrl || devUrl || defaultDevUrl);
 
-const fallbackCandidate = devFallbackUrl || configuredFallback;
+// Never fall back from a configured server to a local one: that is another database.
+const fallbackCandidate = configuredUrl ? configuredFallback : devFallbackUrl;
 export const API_FALLBACK_URL =
   fallbackCandidate && trimTrailingSlash(fallbackCandidate) !== API_BASE_URL
     ? trimTrailingSlash(fallbackCandidate)
